@@ -17,8 +17,9 @@ export function getJwtSecret() {
 }
 
 export function signToken(user) {
+  // 로그인 토큰 유효기간 1년. (30일이면 일정 자동 동기화에 쓰는 토큰이 매달 끊긴다)
   return jwt.sign({ uid: user.id, sub: user.google_sub }, JWT_SECRET, {
-    expiresIn: "30d",
+    expiresIn: "365d",
   });
 }
 
