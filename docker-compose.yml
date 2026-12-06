@@ -55,6 +55,24 @@ services:
     depends_on:
       - backend
 
+  kokkok: # 콕콕(공모전 출품작) 웹 — kokkok.gwon.run (Cloudflare 터널 → http://kokkok-web:8000)
+    # 코드는 별도 레포(gwondev/kokkok-mcp)를 GitHub에서 바로 받아 빌드한다.
+    # 콕콕 코드만 바뀐 경우엔 gwon 자동 배포가 알아채지 못하므로, 서버에서
+    #   cd ~/gwon && docker compose build --no-cache kokkok && docker compose up -d kokkok
+    container_name: kokkok-web
+    restart: always
+    build:
+      context: https://github.com/gwondev/kokkok-mcp.git#main
+    # 키(AGENT_URL, AGENT_API_KEY)는 서버에만 있는 파일에서 읽는다. 레포·채팅에 쓰지 않는다.
+    # 파일이 없어도 gwon 배포가 깨지지 않게 required: false (없으면 채팅만 비활성).
+    env_file:
+      - path: /home/gwon/kokkok-mcp/.env.kokkok
+        required: false
+    expose:
+      - "8000"
+    networks:
+      - global_network
+
   cloudflare: # Cloudflare 터널
     image: cloudflare/cloudflared:latest
     container_name: gwon-cloudflared
