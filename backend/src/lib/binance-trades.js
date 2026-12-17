@@ -1,6 +1,5 @@
 import pool from "../db.js";
 import { getUserTrades } from "./binance-api.js";
-import { syncIncomeLedger } from "./binance-income.js";
 
 // 바이낸스 선물 개별 체결(userTrades)을 DB에 미러링한다. 주문 기능 없음, 읽기 전용.
 // - userTrades는 symbol 필수 + 조회 구간 최대 7일 + 최근 약 6개월만 제공된다.
@@ -128,8 +127,8 @@ async function lastTradeTime(symbol) {
 async function doSync({ full = false } = {}) {
   const now = Date.now();
   const floor = now - MAX_LOOKBACK_MS;
-  // 심볼 목록을 위해 income 원장을 6개월치 먼저 채운다.
-  await syncIncomeLedger(MAX_LOOKBACK_MS);
+  // income 원장은 /pnl-* 조회 때 이미 채워진다. 여기서 6개월치를 다시 당기면
+  // income API(weight 30) 수십 회가 몰려 레이트리밋에 걸리므로 호출하지 않는다.
   const symbols = await targetSymbols(floor);
   let total = 0;
   const errors = [];
