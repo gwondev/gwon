@@ -20,6 +20,7 @@ import { askGemini } from "../lib/gemini.js";
 import { refreshOpportunityCacheIfStale } from "../lib/binance-scoring.js";
 import { loadBotSettings, updateBotSettings, getOpenBotPosition } from "../lib/binance-settings.js";
 import { getPnlSummary, getPaperPnlSummary, getPnlReport, getPnlSeries, syncIncomeLedger } from "../lib/binance-income.js";
+import { syncTradeLedger, listTrades, listIncome, getLedgerStatus } from "../lib/binance-trades.js";
 import { getTopPicks, invalidatePicksCache, criteriaTextOf } from "../lib/binance-picks.js";
 import { DEFAULT_RULES_PROMPT, DEFAULT_SCORING_PROMPT } from "../lib/binance-defaults.js";
 
@@ -644,6 +645,46 @@ ${JSON.stringify(topCoins, null, 2)}
   } catch (err) {
     console.error("[binance] ai-diagnose error:", err);
     res.status(500).json({ ok: false, error: err.message || "AI 진단 생성 실패" });
+  }
+});
+
+/**
+ * 매매 기록 원장 (읽기 전용) — 개별 체결 + income 원본을 저장/조회한다.
+ * POST /ledger/sync        : 백그라운드 동기화 시작 (?full=1 이면 6개월 전체 재수집)
+ * GET  /ledger/status      : 저장 건수·기간·동기화 상태
+ * GET  /ledger/trades      : 체결 원본 (?symbol=&from=&to=&attribution=&limit=&offset=)
+ * GET  /ledger/income      : 실현손익/수수료/펀딩비 원본 (?symbol=&from=&to=&type=&limit=&offset=)
+ */
+router.post("/ledger/sync", async (req, res) => {
+  const full = req.query.full === "1";
+  syncTradeLedger({ force: true, full }).catch((err) =>
+    console.error("[binance] trade ledger sync 실패:", err.message)
+  );
+  res.status(202).json({ ok: true, message: "동기화를 시작했습니다. /ledger/status 로 진행을 확인하세요." });
+});
+
+router.get("/ledger/status", async (_req, res, next) => {
+  try {
+    res.json({ ok: true, ...(await getLedgerStatus()) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/ledger/trades", async (req, res, next) => {
+  try {
+    syncTradeLedger().catch((err) => console.error("[binance] trade ledger sync 실패:", err.message));
+    res.json({ ok: true, ...(await listTrades(req.query)) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/ledger/income", async (req, res, next) => {
+  try {
+    res.json({ ok: true, ...(await listIncome(req.query)) });
+  } catch (err) {
+    next(err);
   }
 });
 

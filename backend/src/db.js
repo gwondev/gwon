@@ -303,6 +303,30 @@ const SCHEMA = [
     INDEX idx_attribution (attribution)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+  // 바이낸스 선물 개별 체결(userTrades) 미러 — 매매 기록 분석용 (읽기 전용 동기화)
+  `CREATE TABLE IF NOT EXISTS binance_trade_ledger (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    trade_id BIGINT NOT NULL,
+    order_id BIGINT NOT NULL,
+    symbol VARCHAR(32) NOT NULL,
+    side VARCHAR(8) NOT NULL,
+    position_side VARCHAR(8) NULL,
+    price DECIMAL(24, 10) NOT NULL,
+    qty DECIMAL(24, 10) NOT NULL,
+    quote_qty DECIMAL(24, 10) NOT NULL,
+    realized_pnl DECIMAL(24, 10) NOT NULL DEFAULT 0,
+    commission DECIMAL(24, 10) NOT NULL DEFAULT 0,
+    commission_asset VARCHAR(16) NULL,
+    is_maker TINYINT(1) NOT NULL DEFAULT 0,
+    attribution ENUM('BOT','MANUAL','UNKNOWN') NOT NULL DEFAULT 'UNKNOWN',
+    trade_time BIGINT NOT NULL,
+    raw_json JSON NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_symbol_trade (symbol, trade_id),
+    INDEX idx_trade_time (trade_time),
+    INDEX idx_trade_symbol_time (symbol, trade_time)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
   // 하루 1회 갱신되는 뉴스 요약 캐시 (싱글턴 row)
   `CREATE TABLE IF NOT EXISTS binance_news_digest (
     id INT PRIMARY KEY DEFAULT 1,
