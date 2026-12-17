@@ -673,7 +673,6 @@ router.get("/ledger/status", async (_req, res, next) => {
 
 router.get("/ledger/trades", async (req, res, next) => {
   try {
-    syncTradeLedger().catch((err) => console.error("[binance] trade ledger sync 실패:", err.message));
     res.json({ ok: true, ...(await listTrades(req.query)) });
   } catch (err) {
     next(err);

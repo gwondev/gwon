@@ -57,12 +57,42 @@ async function upsertTrades(trades) {
   return trades.length;
 }
 
+const REQUEST_GAP_MS = 1200; // userTrades weight 5 → 분당 약 250 weight, 봇 호출 여유 확보
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function isRateLimitError(err) {
+  return err?.status === 429 || err?.status === 418 || err?.code === -1003;
+}
+
+/**
+ * 체결이 있었던 구간만 조회한다: 체결마다 COMMISSION income이 생기므로
+ * 그 시각들을 7일 창으로 묶어 필요한 창만 요청 → 요청 수를 크게 줄인다.
+ */
+async function tradeWindows(symbol, fromMs, toMs) {
+  const [rows] = await pool.query(
+    `SELECT income_time AS t FROM binance_income_ledger
+     WHERE symbol = ? AND income_type IN ('COMMISSION','REALIZED_PNL') AND income_time BETWEEN ? AND ?
+     ORDER BY income_time ASC`,
+    [symbol, fromMs, toMs]
+  );
+  const windows = [];
+  let end = -1;
+  for (const r of rows) {
+    const t = Number(r.t);
+    if (t <= end) continue;
+    const start = Math.max(fromMs, t - 1000);
+    end = Math.min(start + CHUNK_MS, toMs);
+    windows.push([start, end]);
+  }
+  return windows;
+}
+
 async function syncSymbol(symbol, fromMs, toMs) {
   let total = 0;
-  for (let start = fromMs; start < toMs; start += CHUNK_MS) {
-    const end = Math.min(start + CHUNK_MS, toMs);
+  for (const [start, end] of await tradeWindows(symbol, fromMs, toMs)) {
     let cursor = start;
     for (let page = 0; page < 20; page++) {
+      await sleep(REQUEST_GAP_MS);
       const batch = await getUserTrades(symbol, { limit: 1000, startTime: cursor, endTime: end });
       if (!Array.isArray(batch) || !batch.length) break;
       total += await upsertTrades(batch);
@@ -111,6 +141,11 @@ async function doSync({ full = false } = {}) {
     } catch (err) {
       errors.push({ symbol, error: err.message });
       console.warn(`[binance-trades] ${symbol}:`, err.message);
+      // 레이트리밋/IP 차단이면 즉시 중단 (봇 매매까지 막히지 않도록)
+      if (isRateLimitError(err)) {
+        errors.push({ error: "레이트리밋으로 동기화 중단" });
+        break;
+      }
     }
   }
   lastSyncAt = Date.now();
