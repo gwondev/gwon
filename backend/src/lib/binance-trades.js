@@ -12,6 +12,7 @@ const MAX_LOOKBACK_MS = 180 * DAY;
 const MIN_SYNC_INTERVAL_MS = 8 * 60 * 1000;
 let lastSyncAt = 0;
 let running = null;
+let lastResult = null;
 
 async function attribute(symbol, timeMs) {
   const [rows] = await pool.query(
@@ -114,7 +115,8 @@ async function doSync({ full = false } = {}) {
   }
   lastSyncAt = Date.now();
   if (total) console.log(`[binance-trades] ${total}건 동기화 (${symbols.length}개 심볼)`);
-  return { symbols: symbols.length, fetched: total, errors };
+  lastResult = { symbols: symbols.length, fetched: total, errors: errors.slice(0, 20) };
+  return lastResult;
 }
 
 /** 중복 실행을 막고, 최근 동기화 직후면 건너뛴다(force 시 무시). */
@@ -123,7 +125,10 @@ export async function syncTradeLedger({ force = false, full = false } = {}) {
   if (!force && Date.now() - lastSyncAt < MIN_SYNC_INTERVAL_MS) {
     return { skipped: true, lastSyncAt };
   }
-  running = doSync({ full }).finally(() => {
+  running = doSync({ full }).catch((err) => {
+    lastResult = { error: err.message };
+    throw err;
+  }).finally(() => {
     running = null;
   });
   return running;
@@ -208,5 +213,6 @@ export async function getLedgerStatus() {
     income: { count: Number(i.n), from: Number(i.min_t) || null, to: Number(i.max_t) || null },
     lastTradeSyncAt: lastSyncAt || null,
     syncing: Boolean(running),
+    lastResult,
   };
 }
