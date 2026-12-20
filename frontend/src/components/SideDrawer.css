@@ -355,3 +355,9 @@
     line-height: 1.4;
   }
 }
+
+.drawer__login-hint {
+  margin: -0.35rem 0 0.75rem;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}

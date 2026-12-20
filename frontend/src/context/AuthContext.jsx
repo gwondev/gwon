@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { googleLogout } from "@react-oauth/google";
 import { api } from "../lib/api";
 
 const AuthContext = createContext(null);
@@ -96,6 +97,13 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     if (LOCAL_MODE) return;
+    // 구글 자동 선택을 꺼서 다음 로그인 때 계정을 다시 고를 수 있게 한다.
+    // (한 크롬에 구글 계정이 여러 개 로그인돼 있으면 마지막 계정으로 자동 진입하던 문제)
+    try {
+      googleLogout();
+    } catch {
+      /* 구글 스크립트가 아직 안 떴으면 무시 */
+    }
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);

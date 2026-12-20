@@ -131,9 +131,14 @@ export default function MyPage() {
             사진 지우기
           </button>
           {!localMode && (
-            <button type="button" className="btn btn-ghost" onClick={logout}>
-              로그아웃
-            </button>
+            <>
+              <button type="button" className="btn btn-ghost" onClick={logout}>
+                다른 계정으로 로그인
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={logout}>
+                로그아웃
+              </button>
+            </>
           )}
         </div>
         {localMode && <p className="mypage__note">로컬 미리보기에서는 사진이 이 브라우저에만 남습니다.</p>}

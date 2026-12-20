@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { GoogleLogin } from "@react-oauth/google";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { IconUser } from "./ActionIcons";
+import GoogleSignInButton from "./GoogleSignInButton";
 import "./SideDrawer.css";
 
 const panel = {
@@ -20,22 +20,12 @@ const item = {
 };
 
 export default function SideDrawer({ open, onClose }) {
-  const { user, isAuthed, localMode, loginWithGoogle, logout } = useAuth();
+  const { user, isAuthed, localMode, logout } = useAuth();
   const navigate = useNavigate();
 
   const go = (path) => {
     onClose();
     navigate(path);
-  };
-
-  const handleGoogle = async (cred) => {
-    try {
-      const u = await loginWithGoogle(cred.credential);
-      onClose();
-      if (!u.nickname) navigate("/setup-nickname");
-    } catch (e) {
-      alert(`로그인에 실패했습니다: ${e.message}`);
-    }
   };
 
   return (
@@ -102,12 +92,11 @@ export default function SideDrawer({ open, onClose }) {
                           닉네임 설정
                         </button>
                       )}
-                      <button
-                        className="btn btn-ghost"
-                        onClick={() => {
-                          logout();
-                        }}
-                      >
+                      {/* 로그아웃하면 이 메뉴가 그대로 로그인 버튼으로 바뀌어 다른 계정을 고를 수 있다 */}
+                      <button className="btn btn-ghost" onClick={logout}>
+                        다른 계정으로 로그인
+                      </button>
+                      <button className="btn btn-ghost" onClick={logout}>
                         로그아웃
                       </button>
                     </div>
@@ -116,15 +105,9 @@ export default function SideDrawer({ open, onClose }) {
               ) : (
                 <div className="drawer__login">
                   <p className="drawer__login-copy">Google 계정으로 시작하기</p>
+                  <p className="drawer__login-hint">계정이 여러 개면 버튼 오른쪽 ▾ 에서 고를 수 있어요</p>
                   <div className="drawer__gbtn">
-                    <GoogleLogin
-                      onSuccess={handleGoogle}
-                      onError={() => alert("Google 로그인을 완료하지 못했습니다.")}
-                      theme="filled_black"
-                      shape="pill"
-                      text="continue_with"
-                      width="280"
-                    />
+                    <GoogleSignInButton onDone={onClose} />
                   </div>
                 </div>
               )}
