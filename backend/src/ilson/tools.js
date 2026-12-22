@@ -62,7 +62,7 @@ export const TOOLS = [
     reason: str("왜 필요한지, 어떻게 하면 되는지 한 문장"),
     kind: pick(["text", "choice", "date", "photo", "measure_size", "measure_land"],
       "text 말로 답하기, choice 고르기, date 날짜, photo 사진 찍기, measure_size 사진 속 물건과 견줘 크기 재기(찢어진 비닐, 포트홀 등), measure_land 밭을 걸으며 넓이 재기"),
-    options: list(str("선택지"), "choice 일 때만 2~5개. 아니면 빈 배열"),
+    options: list(str("선택지"), "choice 일 때만 2~5개. '잘 모르겠어요'는 화면에 늘 있으니 넣지 않는다. 아니면 빈 배열"),
     target: orNull(str("measure 일 때 잴 대상. 예: 찢어진 비닐. 아니면 null")),
   }),
   strict("finish", "서류가 다 됐을 때 한 번 부른다. 화면에 제출 안내가 열린다.", {

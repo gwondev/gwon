@@ -53,6 +53,22 @@ test("값은 이름표와 단위 사이 제자리에 들어간다", () => {
   assert.match(text({ [animal.id]: "멧돼지" }), /가해야생동물\s*멧돼지/);
 });
 
+test("날짜는 단위에 붙이고 사이를 띄운다", () => {
+  for (const name of ["wildlife", "disaster", "foreign", "baesang9"]) {
+    const tpl = openTemplate(read(name));
+    const year = tpl.slots.filter((s) => /^년/.test(tpl.paras[s.para].text)).findLast((s) => s.kind === "lead");
+    const again = openTemplate(fillTemplate(tpl, { [year.id]: "2026", [year.id + 1]: "12", [year.id + 2]: "22" }).bytes);
+    assert.match(again.paras[year.para].text, /^2026년 +12월 +22일/, name);
+  }
+});
+
+test("줄 끝의 이름표는 그 뒤에 적는다", () => {
+  const tpl = openTemplate(read("baesang9"));
+  const line = tpl.slots.find((s) => /청구인\(소유자\) +주소$/.test(tpl.paras[s.para].text));
+  const again = openTemplate(fillTemplate(tpl, { [line.id]: "순천시 서면" }).bytes);
+  assert.match(again.paras[line.para].text, /청구인\(소유자\) +주소 순천시 서면$/);
+});
+
 test("다시 채우면 앞의 값은 흔적 없이 바뀐다", () => {
   const tpl = openTemplate(read("disaster"));
   const id = slot(tpl, "성명(대표자)").id;

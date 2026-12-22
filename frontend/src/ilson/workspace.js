@@ -2,7 +2,7 @@
 // AI 가 부른 도구도, 사람이 화면에서 직접 고친 것도 같은 길을 지난다.
 import { buildAttachment } from "./attachment.js";
 import { GENERAL_KIT, KITS } from "./catalog.js";
-import { describe, fillTemplate, openTemplate } from "./hwpx.js";
+import { describe, fillTemplate, openTemplate, widthOf } from "./hwpx.js";
 
 const CHECK_ON = /^(?:√|v|V|✓|✔|☑|■|o|O|예|네|체크|true|1)$/;
 const MAX_UNDO = 30;
@@ -177,7 +177,13 @@ export function createWorkspace({ engine, fetchBytes }) {
       if (changed.length) await commit(replace(next), { changed: { doc: id, slots: changed }, active: id });
       const now = views.get(id);
       const written = values.length - problems.length;
-      for (const { slot: s } of values) if (now.rects.get(s)?.overflow) problems.push(`칸 ${s}: 글이 칸을 넘칩니다. 더 짧게 적으세요.`);
+      for (const { slot: s, value } of values) {
+        const { overflow, room } = now.rects.get(s) || {};
+        const fits = Math.floor(widthOf(String(value)) * room) - 1; // 첫 줄에 들어가는 폭
+        if (overflow) problems.push(`칸 ${s}: 글이 칸을 넘칩니다. 더 짧게 적으세요.`);
+        // 넓은 칸의 긴 글은 여러 줄이 자연스럽다. 좁은 칸만 알린다.
+        else if (room < 1 && fits < 20) problems.push(`칸 ${s}: 칸이 좁아 두 줄로 나뉘었습니다. 한글 ${Math.max(1, Math.floor(fits / 2))}자(숫자·영문은 ${Math.max(2, fits)}자) 안으로 적으면 한 줄에 들어갑니다.`);
+      }
       if (now.pages.length > doc.pageCount) problems.push(`글이 길어 쪽수가 ${doc.pageCount}쪽에서 ${now.pages.length}쪽으로 늘었습니다. 줄이거나 붙임 문서로 옮기세요.`);
       return { text: [`${id}: ${written}칸을 적었습니다.`, ...problems].join("\n"), is_error: written === 0 };
     },

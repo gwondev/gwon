@@ -18,6 +18,18 @@ const make = (over) => createWorkspace({ engine: fakeEngine(over), fetchBytes: a
 const find = (ws, id, label, nth = 0) => ws.get().docs.find((d) => d.id === id).tpl.slots.filter((s) => s.label.replace(/\s/g, "").includes(label))[nth].id;
 const value = (ws, id, slot) => ws.get().docs.find((d) => d.id === id).values[slot];
 
+test("좁은 칸에서 줄이 나뉘면 몇 자까지 들어가는지 알려 준다", async () => {
+  const slotRects = (tpl) => new Map(tpl.slots.map((s) => [s.id, { page: 0, x: 0, y: 0, w: 1, h: 1, overflow: false, room: 0.8 }]));
+  const ws = make({ pages: () => ({ pages: [{ width: 794, height: 1123 }], draw() {}, close() {}, slotRects }) });
+  await ws.run("open_form", { form_id: "disaster" });
+  const slot = find(ws, "서식1", "성명(대표자)");
+  const narrow = await ws.run("fill", { doc: "서식1", values: [{ slot, value: "약 6m×1.2m" }] });
+  assert.match(narrow.text, /1칸을 적었습니다[^]*두 줄로 나뉘었습니다/);
+  assert.equal(narrow.is_error, false);
+  const wide = await ws.run("fill", { doc: "서식1", values: [{ slot, value: "가나다라마바사아자차카타파하가나다라마바사아자차카타파하" }] });
+  assert.doesNotMatch(wide.text, /나뉘었습니다/);
+});
+
 test("서식을 열고, 채우고, 고치고, 되돌린다", async () => {
   const ws = make();
   const opened = await ws.run("open_form", { form_id: "disaster" });

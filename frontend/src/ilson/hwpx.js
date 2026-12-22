@@ -98,6 +98,8 @@ export const widthOf = (s) => [...s].reduce((n, c) => n + (/[\u1100-\u11ff\u2e80
 
 const UNIT_RE = /^(?:명|년|월|일|시|군|구|면|읍|동|리|번지|원|만원|㎡|평|개|대|건|호|세|부|회|차|에게|[-~.)]|\()/;
 const LABEL_AHEAD = /^[가-힣A-Za-z()ㆍ· \u3000]{1,16}[:：]/;
+/** 줄 끝에 홀로 있는 이름표. 앞의 빈칸은 줄을 맞춘 것이고, 적는 자리는 이 뒤다. */
+const LAST_LABEL = /(?:^|\s)(?:주\s*소|성\s*명|이\s*름|전화(?:\s*번호)?|연락처|생년월일)$/;
 const LONE = /(?:^|[\s\u3000)])([가-힣])$/;
 
 /** 글자 사이를 벌리려고 넣은 빈칸(성  명), 들여쓰기, 기호 앞 여백은 적는 자리가 아니다. */
@@ -106,6 +108,7 @@ function isDecorative(text, from, to) {
   const after = text.slice(to).trimStart();
   const prev = before.trimEnd().slice(-1);
   if (/^(?:귀하|귀중|※|\*|▶|→|➔|\[\s*\]|□)/.test(after)) return true;
+  if (LAST_LABEL.test(after.trimEnd()) && !/\s/.test(after.trimEnd())) return true;
   if (!before.trim()) return !UNIT_RE.test(after) || /^\(\s*\)/.test(after);
   if (/※[^:：]*$/.test(before)) return true; // 안내문 줄을 맞춘 빈칸
   if (/^\([\s\u3000]+\)/.test(after)) return true; // 바로 뒤 괄호가 적는 자리다
@@ -142,7 +145,7 @@ function findSlots(para, cell) {
   if (/^(?:년\s|\((?:서명|인\)))/.test(text)) slots.push({ kind: "lead", from: 0, to: 0 });
   if (!tail) {
     if (inCell && cell.writable) add("end", 0, text.length);
-  } else if (/[:：]$/.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && NUMBER_ONLY.test(tail))) {
+  } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && NUMBER_ONLY.test(tail))) {
     add("end", tail.length, text.length);
   } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(①-⑳※*]|^\d+\./.test(tail.trim())) {
     slots.push({ kind: cell.after, from: text.length, to: text.length });
@@ -373,7 +376,7 @@ function slotText(para, slot, value) {
   if (!v) return original;
   if (slot.kind === "below") return `\n${v}`;
   if (slot.kind === "after") return `  ${v}`;
-  if (slot.kind === "lead") return `${v} `;
+  if (slot.kind === "lead") return /^년/.test(text) ? v : `${v} `;
   if (slot.kind === "end") {
     const before = text.slice(0, slot.from);
     return before.trim() ? ` ${v}` : v;
@@ -384,6 +387,8 @@ function slotText(para, slot, value) {
     const rest = room - widthOf(v);
     return pad(Math.floor(rest / 2)) + v + pad(Math.ceil(rest / 2));
   }
+  // "2026년 12월 22일": 날짜는 단위에 바로 붙인다.
+  if (/^[년월일]/.test(text.slice(slot.to))) return pad(Math.max(1, room - widthOf(v))) + v;
   const rest = Math.max(1, room - widthOf(v) - 1);
   // 이름표 뒤면 왼쪽에 붙이고, "시(군)"·"년"처럼 단위가 뒤에 오면 오른쪽에 붙인다.
   return !prev || !/[:：(]/.test(prev) ? `${pad(rest)}${v} ` : ` ${v}${pad(rest)}`;
@@ -392,16 +397,18 @@ function slotText(para, slot, value) {
 /** 글이 원래 폭을 넘으면 줄이 바뀌므로, 칸 안쪽의 빈칸부터 줄인다. 원래 폭 안에 들어가면 true. */
 function tighten(para, edits) {
   let over = edits.reduce((n, e) => n + widthOf(e.text) - widthOf(para.text.slice(e.slot.from, e.slot.to)), 0);
-  for (const e of edits) {
-    if (over <= 0) break;
-    // 이름표 바로 뒤에 끼워 넣은 글은 뒤가 비어 있으니 띄어쓰기를 남긴다.
-    if (["check", "after", "end"].includes(e.slot.kind) || e.text.includes("\n")) continue;
-    const core = e.text.trim();
-    const spare = Math.min(over, e.text.length - core.length);
-    const left = e.text.length - e.text.trimStart().length;
-    const cutLeft = Math.min(spare, left);
-    e.text = e.text.slice(cutLeft, e.text.length - (spare - cutLeft));
-    over -= spare;
+  // 이름표 바로 뒤에 끼워 넣은 글은 뒤가 비어 있으니 띄어쓰기를 남긴다.
+  const loose = edits.filter((e) => !["check", "after", "end"].includes(e.slot.kind) && !e.text.includes("\n"));
+  const left = (e) => e.text.length - e.text.trimStart().length;
+  const right = (e) => e.text.length - e.text.trimEnd().length;
+  // 넓은 빈칸부터 한 칸씩 줄여 간격을 고르게 한다. 띄어쓰기 한 칸은 끝까지 아낀다.
+  for (const keep of [1, 0]) {
+    while (over > 0) {
+      const e = loose.reduce((a, x) => (a && Math.max(left(a), right(a)) >= Math.max(left(x), right(x)) ? a : x), null);
+      if (!e || Math.max(left(e), right(e)) <= keep) break;
+      e.text = left(e) >= right(e) ? e.text.slice(1) : e.text.slice(0, -1);
+      over -= 1;
+    }
   }
   return over <= 0 && !edits.some((e) => e.text.includes("\n"));
 }

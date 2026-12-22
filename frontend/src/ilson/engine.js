@@ -100,7 +100,7 @@ const parse = (fn) => {
   }
 };
 
-/** 칸마다 { page, x, y, w, h, overflow } 를 구한다. 단위는 쪽 크기와 같은 px. */
+/** 칸마다 { page, x, y, w, h, overflow, room } 을 구한다. 단위는 쪽 크기와 같은 px. room 은 줄이 나뉘었을 때 첫 줄에 들어가는 비율(0~1). */
 function slotRects(doc, tpl, ranges) {
   const rects = new Map();
   for (const s of tpl.slots) {
@@ -119,9 +119,12 @@ function slotRects(doc, tpl, ranges) {
     });
     const cell = at.cellBounds;
     let box = { x: at.x, y: at.y, w: 0, h: at.height };
+    let room = 1;
     if (Array.isArray(lines) && lines.length) {
       const x = Math.min(...lines.map((r) => r.x));
       const y = Math.min(...lines.map((r) => r.y));
+      const all = lines.reduce((n, r) => n + r.width, 0);
+      if (cell && lines.length > 1 && all > 0) room = Math.min(1, (cell.x + cell.w - lines[0].x) / all);
       box = { x, y, w: Math.max(...lines.map((r) => r.x + r.width)) - x, h: Math.max(...lines.map((r) => r.y + r.height)) - y };
     }
     // 칸 끝까지 적을 수 있는 자리는 누르기 쉽게 칸 오른쪽 끝까지 넓힌다.
@@ -130,7 +133,7 @@ function slotRects(doc, tpl, ranges) {
       else if (lines?.length > 1 || s.kind === "below") box = { x: cell.x + 1, y: box.y, w: cell.w - 2, h: Math.max(box.h, 14) };
       else box.w = Math.max(box.w, cell.x + cell.w - box.x - 1);
     }
-    rects.set(s.id, { page: at.pageIndex, ...box, w: Math.max(box.w, 12), overflow: Boolean(at.cellOverflowed) });
+    rects.set(s.id, { page: at.pageIndex, ...box, w: Math.max(box.w, 12), overflow: Boolean(at.cellOverflowed), room });
   }
   return rects;
 }

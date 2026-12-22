@@ -56,7 +56,7 @@ export function Ask({ ask, onAnswer, onPhoto, onMeasure }) {
       <h2>{ask.question}</h2>
       {ask.reason && <p>{ask.reason}</p>}
       <div className="il-ask__ways">
-        {kind === "choice" && ask.options.map((o) => <button key={o} type="button" className="il-btn" onClick={() => onAnswer(o)}>{o}</button>)}
+        {kind === "choice" && ask.options.filter((o) => !/^잘? ?모르겠/.test(o)).map((o) => <button key={o} type="button" className="il-btn" onClick={() => onAnswer(o)}>{o}</button>)}
         {kind === "date" && (
           <>
             {["오늘", "어제", "그저께"].map((word, n) => <button key={word} type="button" className="il-btn" onClick={() => onAnswer(`${word}(${dayBefore(n)})`)}>{word}</button>)}
