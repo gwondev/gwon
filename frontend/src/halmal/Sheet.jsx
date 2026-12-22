@@ -7,7 +7,8 @@ import Icon from "./Icon";
 const SPRING = { type: "spring", bounce: 0, duration: 0.42 };
 const project = (velocity) => (velocity / 1000) * (0.998 / (1 - 0.998));
 
-export default function Sheet({ title, tone = "light", onClose, children }) {
+/** ns 는 CSS 접두사. 페이지마다 자기 모양을 입힌다. */
+export default function Sheet({ title, tone = "light", ns = "hm", onClose, children }) {
   const dialog = useRef(null);
   const panel = useRef(null);
   const drag = useDragControls();
@@ -23,15 +24,15 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
     if (present) {
       el.removeAttribute("open");
       el.showModal();
-      root.classList.add("hm-lock");
+      root.classList.add(`${ns}-lock`);
     } else {
       el.setAttribute("open", "");
     }
     return () => {
-      root.classList.remove("hm-lock");
+      root.classList.remove(`${ns}-lock`);
       el.close();
     };
-  }, [present]);
+  }, [present, ns]);
 
   const hidden = reduce ? { opacity: 0 } : wide ? { opacity: 0, scale: 0.97 } : { y: "100%" };
   const shown = reduce ? { opacity: 1 } : wide ? { opacity: 1, scale: 1 } : { y: 0 };
@@ -39,7 +40,7 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
   return (
     <dialog
       ref={dialog}
-      className={`hm-dialog ${present ? "" : "is-leaving"}`}
+      className={`${ns}-dialog ${present ? "" : "is-leaving"}`}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -47,7 +48,7 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
       }}
     >
       <motion.div
-        className="hm-scrim"
+        className={`${ns}-scrim`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.2 } }}
@@ -55,7 +56,7 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
       />
       <motion.section
         ref={panel}
-        className={`hm-sheet hm-sheet--${tone}`}
+        className={`${ns}-sheet ${ns}-sheet--${tone}`}
         initial={hidden}
         animate={shown}
         exit={{ ...hidden, transition: { type: "spring", bounce: 0, duration: 0.3 } }}
@@ -69,10 +70,10 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
           if (info.offset.y + project(info.velocity.y) > panel.current.offsetHeight / 2) onClose();
         }}
       >
-        <header className="hm-sheet__bar" onPointerDown={(e) => !e.target.closest("button") && drag.start(e)}>
-          <span className="hm-sheet__grip" />
+        <header className={`${ns}-sheet__bar`} onPointerDown={(e) => !e.target.closest("button") && drag.start(e)}>
+          <span className={`${ns}-sheet__grip`} />
           <h2>{title}</h2>
-          <button type="button" className="hm-round" onClick={onClose} aria-label="닫기">
+          <button type="button" className={`${ns}-round`} onClick={onClose} aria-label="닫기">
             <Icon name="close" size={18} />
           </button>
         </header>

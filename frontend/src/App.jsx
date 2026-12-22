@@ -14,16 +14,20 @@ import VaultStudio from "./pages/VaultStudio";
 import ScrollToTop from "./components/ScrollToTop";
 import "./styles/cosmic.css";
 
-// 「할말」은 이 사이트의 상단바·배경을 쓰지 않는 독립 페이지라 따로 불러온다.
-const HalmalPage = lazy(() => import("./halmal/HalmalPage"));
+// 이 사이트의 상단바·배경을 쓰지 않는 독립 페이지라 따로 불러온다.
+const STANDALONE = {
+  "/halmal": lazy(() => import("./halmal/HalmalPage")),
+  "/ilson": lazy(() => import("./ilson/IlsonPage")),
+};
 
 export default function App() {
   const location = useLocation();
   const path = location.pathname;
-  if (path.replace(/\/+$/, "").toLowerCase() === "/halmal") {
+  const Standalone = STANDALONE[path.replace(/\/+$/, "").toLowerCase()];
+  if (Standalone) {
     return (
       <Suspense fallback={null}>
-        <HalmalPage />
+        <Standalone />
       </Suspense>
     );
   }

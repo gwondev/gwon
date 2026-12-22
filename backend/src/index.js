@@ -11,6 +11,7 @@ import portfolioRouter from "./routes/portfolio.js";
 import binanceRouter from "./routes/binance.js";
 import driveRouter from "./routes/drive.js";
 import halmalRouter from "./routes/halmal.js";
+import ilsonRouter from "./routes/ilson.js";
 import { startNewsDigestScheduler } from "./lib/binance-news.js";
 import { startBotEngine } from "./lib/binance-bot-engine.js";
 import { startCalendarDigestScheduler } from "./lib/discord-calendar.js";
@@ -43,6 +44,7 @@ app.use("/api/portfolio", portfolioRouter);
 app.use("/api/binance", binanceRouter);
 app.use("/api/drive", driveRouter);
 app.use("/api/halmal", halmalRouter);
+app.use("/api/ilson", ilsonRouter);
 
 // 공통 에러 핸들러
 app.use((err, _req, res, _next) => {

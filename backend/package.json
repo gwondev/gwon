@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test src/halmal/*.test.js",
+    "test": "node --test src/halmal/*.test.js src/ilson/*.test.js",
     "seed:demo": "node src/scripts/seed-demo.js"
   },
   "dependencies": {

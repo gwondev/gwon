@@ -2,41 +2,13 @@
 //
 // 중간에 사용자에게 되물어야 해서(ask_user) 루프를 직접 돌린다.
 // 대화 기록은 서버 메모리에만 두고 뒤에 덧붙이기만 한다(앞부분을 고치면 API 가 거절한다).
-import crypto from "node:crypto";
-import Anthropic from "@anthropic-ai/sdk";
+import { createStore } from "../lib/ai-session.js";
+import { AppError, callClaude, finish, textOf } from "../lib/claude.js";
 import { todayKST } from "./calc.js";
 import { noteUserText, runTool, TOOLS } from "./tools.js";
 
-const API_KEY = process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY || "";
-const WORKSPACE_ID = process.env.CLAUDE_WORKSPACE_ID || "";
-export const MODEL = process.env.HALMAL_MODEL || "claude-opus-5-6";
-
 const MAX_ROUNDS = 12;
-const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
-const MAX_SESSIONS = 300;
 const MAX_PRACTICE_TURNS = 12;
-
-let client = null;
-function getClient() {
-  if (!API_KEY) throw new HalmalError("AI 연결을 준비하고 있어요. 잠시 뒤에 다시 와 주세요.", 503);
-  client ??= new Anthropic({
-    apiKey: API_KEY,
-    timeout: 90_000,
-    maxRetries: 2,
-    // 워크스페이스에 묶이지 않은 키는 어느 워크스페이스에서 쓸지 알려 줘야 한다.
-    ...(WORKSPACE_ID ? { defaultHeaders: { "anthropic-workspace-id": WORKSPACE_ID } } : {}),
-  });
-  return client;
-}
-
-export const isReady = () => Boolean(API_KEY);
-
-export class HalmalError extends Error {
-  constructor(message, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
 
 // ── 프롬프트 ────────────────────────────────────────────────────────
 
@@ -110,23 +82,11 @@ const COACH_SCHEMA = {
 
 // ── 세션 ────────────────────────────────────────────────────────────
 
-const sessions = new Map();
+const store = createStore();
+export const getSession = store.get;
 
-function sweep() {
-  const now = Date.now();
-  for (const [id, s] of sessions) if (now - s.usedAt > SESSION_TTL_MS && !s.busy) sessions.delete(id);
-  // Map 은 넣은 순서를 지키므로 앞쪽이 가장 오래된 세션이다.
-  for (const [id, s] of sessions) {
-    if (sessions.size < MAX_SESSIONS) break;
-    if (!s.busy) sessions.delete(id);
-  }
-}
-
-export function createSession() {
-  sweep();
-  const session = {
-    id: crypto.randomUUID(),
-    usedAt: Date.now(),
+export const createSession = () =>
+  store.create({
     today: todayKST(),
     messages: [],
     held: [], // 다음 사용자 메시지에 함께 실어 보낼 tool_result
@@ -138,30 +98,7 @@ export function createSession() {
     hasPhoto: false,
     plan: null,
     practice: null,
-    busy: false,
-  };
-  sessions.set(session.id, session);
-  return session;
-}
-
-export function getSession(id) {
-  const s = sessions.get(String(id || ""));
-  if (!s) throw new HalmalError("대화가 만료됐어요. 처음부터 다시 시작해 주세요.", 410);
-  s.usedAt = Date.now();
-  return s;
-}
-
-/** 같은 세션에서 요청이 겹치면 대화 기록이 꼬이므로 하나씩만 처리한다. */
-export async function withLock(session, fn) {
-  if (session.busy) throw new HalmalError("앞의 요청을 처리하고 있어요. 잠시만 기다려 주세요.", 409);
-  session.busy = true;
-  try {
-    return await fn();
-  } finally {
-    session.busy = false;
-    session.usedAt = Date.now();
-  }
-}
+  });
 
 /** 사용자의 말을 대화에 덧붙인다. 기다리던 질문이 있으면 그 답으로 넣는다. */
 export function addUserInput(session, { text, images }) {
@@ -172,9 +109,7 @@ export function addUserInput(session, { text, images }) {
   }
   if (images.length) {
     session.hasPhoto = true;
-    for (const img of images) {
-      content.push({ type: "image", source: { type: "base64", media_type: img.media_type, data: img.data } });
-    }
+    content.push(...images);
   }
   if (!session.messages.length) {
     content.push({ type: "text", text: `오늘 날짜: ${session.today}\n\n내 상황:\n${text || "(사진을 봐 주세요)"}` });
@@ -187,63 +122,6 @@ export function addUserInput(session, { text, images }) {
 }
 
 export const canRetry = (session) => session.messages.at(-1)?.role === "user";
-
-// ── API 호출 ────────────────────────────────────────────────────────
-
-const BETAS = ["server-side-fallback-2026-07-01", "thinking-display-updates-2026-08-18"];
-
-function callClaude(params, signal) {
-  return getClient().beta.messages.stream(
-    {
-      model: MODEL,
-      max_tokens: 16_000,
-      betas: BETAS,
-      // 안전 분류기가 요청을 막으면 같은 호출 안에서 다른 Claude 모델로 넘어간다.
-      fallbacks: "default",
-      thinking: { type: "adaptive", display: "updates" },
-      cache_control: { type: "ephemeral" },
-      ...params,
-    },
-    { signal },
-  );
-}
-
-function logUsage(kind, message) {
-  const u = message.usage || {};
-  console.log(
-    `[halmal] ${kind} stop=${message.stop_reason} in=${u.input_tokens} cache_read=${u.cache_read_input_tokens ?? 0} ` +
-      `cache_write=${u.cache_creation_input_tokens ?? 0} out=${u.output_tokens}`,
-  );
-}
-
-function assertUsable(message) {
-  if (message.stop_reason === "refusal") {
-    throw new HalmalError("이 내용은 도와드리기 어려워요. 상황을 다르게 설명해 주세요.", 422);
-  }
-  if (message.stop_reason === "max_tokens" || message.stop_reason === "schema_enforcement_failed") {
-    throw new HalmalError("답변을 끝까지 만들지 못했어요. 다시 시도해 주세요.", 502);
-  }
-}
-
-/** API 오류를 사용자에게 보여 줄 말로 바꾼다. 원인은 서버 로그에만 남긴다. */
-export function toHalmalError(err) {
-  if (err instanceof HalmalError) return err;
-  if (err instanceof Anthropic.APIUserAbortError) return new HalmalError("요청이 취소됐어요.", 499);
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    console.error("[halmal] Claude 키 확인 필요:", err.status, err.message);
-    return new HalmalError("지금은 AI에 연결할 수 없어요. 나중에 다시 와 주세요.", 503);
-  }
-  if (err instanceof Anthropic.RateLimitError) {
-    console.error("[halmal] 사용량 제한:", err.message);
-    return new HalmalError("지금 이용이 몰리고 있어요. 1분 뒤에 다시 시도해 주세요.", 503);
-  }
-  if (err instanceof Anthropic.APIConnectionError || err instanceof Anthropic.InternalServerError) {
-    console.error("[halmal] 연결 문제:", err.message);
-    return new HalmalError("AI 연결이 잠시 끊겼어요. 다시 시도해 주세요.", 502);
-  }
-  console.error("[halmal]", err instanceof Anthropic.APIError ? `${err.status} ${err.message}` : err);
-  return new HalmalError("문제가 생겼어요. 다시 시도해 주세요.", 500);
-}
 
 // ── 상담 루프 ───────────────────────────────────────────────────────
 
@@ -260,15 +138,13 @@ export async function runAgent(session, emit, signal) {
       if (block.type === "thinking" && block.thinking?.trim()) emit("note", { text: block.thinking.trim() });
     });
 
-    const message = await stream.finalMessage();
-    logUsage("agent", message);
-    assertUsable(message);
+    const message = await finish(stream, "halmal:agent");
     session.messages.push({ role: "assistant", content: message.content });
     if (message.stop_reason === "pause_turn") continue;
 
     const calls = message.content.filter((b) => b.type === "tool_use");
     if (message.stop_reason !== "tool_use" || !calls.length) {
-      const text = message.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+      const text = textOf(message.content);
       emit("say", { text: text || "조금 더 자세히 말해 주세요." });
       return;
     }
@@ -306,7 +182,7 @@ export async function runAgent(session, emit, signal) {
     }
     session.messages.push({ role: "user", content: results });
   }
-  throw new HalmalError("확인할 것이 너무 많아 멈췄어요. 상황을 조금 더 짧게 정리해서 다시 시도해 주세요.", 502);
+  throw new AppError("확인할 것이 너무 많아 멈췄어요. 상황을 조금 더 짧게 정리해서 다시 시도해 주세요.", 502);
 }
 
 // 도구에서 예상 못 한 오류가 나도 결과는 돌려줘야 대화 기록이 깨지지 않는다.
@@ -322,7 +198,7 @@ function safeRunTool(session, call) {
 // ── 통화 연습 ───────────────────────────────────────────────────────
 
 export function startPractice(session, level) {
-  if (!session.plan) throw new HalmalError("먼저 할 말을 만들어 주세요.", 409);
+  if (!session.plan) throw new AppError("먼저 할 말을 만들어 주세요.", 409);
   session.practice = {
     level: LEVELS[level] ? level : "normal",
     turns: 0,
@@ -336,15 +212,13 @@ export function startPractice(session, level) {
 
 export async function practiceTurn(session, text, emit, signal) {
   const p = session.practice;
-  if (!p) throw new HalmalError("통화 연습을 다시 시작해 주세요.", 409);
-  if (p.turns >= MAX_PRACTICE_TURNS) throw new HalmalError("연습을 충분히 했어요. 통화를 끊고 피드백을 받아 보세요.", 409);
+  if (!p) throw new AppError("통화 연습을 다시 시작해 주세요.", 409);
+  if (p.turns >= MAX_PRACTICE_TURNS) throw new AppError("연습을 충분히 했어요. 통화를 끊고 피드백을 받아 보세요.", 409);
 
   const next = [...p.messages, { role: "user", content: text }];
   const stream = callClaude({ system: staffSystem(session.plan, p.level), output_config: { effort: "low" }, messages: next }, signal);
   stream.on("text", (delta) => emit("delta", { text: delta }));
-  const message = await stream.finalMessage();
-  logUsage("practice", message);
-  assertUsable(message);
+  const message = await finish(stream, "halmal:practice");
 
   // 응답을 끝까지 받은 뒤에만 기록해서, 실패한 턴은 그대로 다시 말할 수 있게 한다.
   p.messages = [...next, { role: "assistant", content: message.content }];
@@ -354,23 +228,19 @@ export async function practiceTurn(session, text, emit, signal) {
 
 export async function practiceFeedback(session, signal) {
   const p = session.practice;
-  if (!p?.turns) throw new HalmalError("한마디 이상 말한 뒤에 피드백을 받을 수 있어요.", 409);
+  if (!p?.turns) throw new AppError("한마디 이상 말한 뒤에 피드백을 받을 수 있어요.", 409);
   const transcript = p.messages
     .slice(1)
     .map((m) => `${m.role === "user" ? "고객" : "상담원"}: ${textOf(m.content)}`)
     .join("\n");
-  const message = await callClaude(
+  const stream = callClaude(
     {
       system: COACH_SYSTEM,
       output_config: { effort: "low", format: { type: "json_schema", schema: COACH_SCHEMA } },
       messages: [{ role: "user", content: `요구하려던 것: ${session.plan.headline}\n\n<통화>\n${transcript}\n</통화>` }],
     },
     signal,
-  ).finalMessage();
-  logUsage("coach", message);
-  assertUsable(message);
+  );
+  const message = await finish(stream, "halmal:coach");
   return JSON.parse(message.content.findLast((b) => b.type === "text").text);
 }
-
-const textOf = (content) =>
-  typeof content === "string" ? content : content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();

@@ -1,26 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import Sheet from "./Sheet";
+import { canListen, canSpeak, hush, listen as startListening, speak } from "../lib/speech";
 import { postStream, startPractice } from "./client";
 
-const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-const canSpeak = "speechSynthesis" in window;
 const LEVELS = [
   ["normal", "보통 상담원", "처음엔 어렵다고 하지만, 분명히 말하면 들어줘요."],
   ["tough", "까다로운 상담원", "약관과 담당자를 핑계로 계속 미뤄요."],
 ];
 const SCORES = [["demand", "요구를 분명히"], ["evidence", "근거를 대며"], ["calm", "차분하게"]];
-
-function speak(text) {
-  if (!canSpeak) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "ko-KR";
-  u.rate = 1.05;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").startsWith("ko"));
-  if (voice) u.voice = voice;
-  speechSynthesis.speak(u);
-}
 
 export default function Practice({ sessionId, plan, token, onClose }) {
   const [stage, setStage] = useState("level"); // level → call → feedback
@@ -40,13 +28,13 @@ export default function Practice({ sessionId, plan, token, onClose }) {
 
   useEffect(() => {
     soundRef.current = sound;
-    if (!sound && canSpeak) speechSynthesis.cancel();
+    if (!sound) hush();
   }, [sound]);
 
   useEffect(() => () => {
     abort.current?.abort();
     recognition.current?.abort();
-    if (canSpeak) speechSynthesis.cancel();
+    hush();
   }, []);
 
   useEffect(() => {
@@ -89,7 +77,7 @@ export default function Practice({ sessionId, plan, token, onClose }) {
     const text = raw.trim();
     if (!text || busy) return;
     recognition.current?.abort();
-    if (canSpeak) speechSynthesis.cancel();
+    hush();
     setDraft("");
     setTurns((t) => [...t, { who: "me", text }, { who: "staff", text: "" }]);
     const setReply = (fn) => setTurns((t) => [...t.slice(0, -1), { who: "staff", text: fn(t.at(-1).text) }]);
@@ -111,25 +99,14 @@ export default function Practice({ sessionId, plan, token, onClose }) {
 
   const listen = () => {
     if (listening) return recognition.current?.stop();
-    if (canSpeak) speechSynthesis.cancel();
-    const r = new Recognition();
-    recognition.current = r;
-    r.lang = "ko-KR";
-    r.interimResults = true;
-    r.onresult = (e) => setDraft([...e.results].map((x) => x[0].transcript).join(""));
-    r.onerror = (e) => {
-      if (e.error === "not-allowed") setError("마이크를 쓸 수 없어요. 브라우저에서 마이크를 허용하거나 글로 적어 주세요.");
-      else if (e.error !== "aborted" && e.error !== "no-speech") setError("목소리를 알아듣지 못했어요. 글로 적어 주세요.");
-    };
-    r.onend = () => setListening(false);
+    recognition.current = startListening({ onText: setDraft, onError: setError, onEnd: () => setListening(false) });
     setError("");
     setListening(true);
-    r.start();
   };
 
   const finish = async () => {
     recognition.current?.abort();
-    if (canSpeak) speechSynthesis.cancel();
+    hush();
     const ok = await stream("/practice/feedback", {}, (event, data) => event === "feedback" && setFeedback(data));
     if (ok) setStage("feedback");
   };
@@ -173,7 +150,7 @@ export default function Practice({ sessionId, plan, token, onClose }) {
             }}
           >
             <div className="hm-call__row">
-              {Recognition && (
+              {canListen && (
                 <button type="button" className={`hm-round hm-mic ${listening ? "is-on" : ""}`} onClick={listen} disabled={busy || left === 0} aria-label={listening ? "말하기 끝내기" : "목소리로 말하기"}>
                   <Icon name="mic" />
                 </button>

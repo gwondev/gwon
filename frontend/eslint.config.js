@@ -36,6 +36,11 @@ export default defineConfig([
     },
   },
   {
+    // vite.config.js 가 빌드할 때 넣는 값과 브라우저 밖에서 도는 테스트
+    files: ['src/ilson/**/*.{js,jsx}'],
+    languageOptions: { globals: { __HWP_ENGINE_URL__: 'readonly' } },
+  },
+  {
     // R3F useFrame 안에서 three 객체(uniform·camera)를 매 프레임 직접 바꾸는 것이 정상 패턴이다.
     files: ['src/components/universe/scene/**/*.{js,jsx}'],
     rules: {

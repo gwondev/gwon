@@ -1,21 +1,11 @@
 // 「할말」 에이전트가 쓸 수 있는 도구.
 // 스키마는 strict 로 걸고, 실행 전에 서버에서 한 번 더 확인한다.
+import { inputProblem, int, list, obj, orNull, pick, str } from "../lib/claude.js";
 import {
   amountsIn, CalcInputError, defectStage, fitnessRefund, lodgingCancel, looseAmountsIn, onlineReturn, parcelClaim, won,
 } from "./calc.js";
 import { findRules, getRule, SITUATIONS } from "./rules.js";
 
-const str = (description) => ({ type: "string", description });
-const int = (description) => ({ type: "integer", description });
-const pick = (values, description) => ({ type: "string", enum: values, description });
-const orNull = (schema) => ({ anyOf: [schema, { type: "null" }] });
-const list = (items, description) => ({ type: "array", items, ...(description ? { description } : {}) });
-const obj = (properties) => ({
-  type: "object",
-  properties,
-  required: Object.keys(properties),
-  additionalProperties: false,
-});
 const tool = (name, description, properties) => ({ name, description, strict: true, input_schema: obj(properties) });
 
 const DATE = "YYYY-MM-DD";
@@ -90,31 +80,6 @@ const CALCS = {
 
 const ok = (data) => ({ content: JSON.stringify(data) });
 const fail = (message) => ({ content: message, is_error: true });
-
-/** 스키마에서 요구하는 키와 기본 타입이 맞는지 확인한다. */
-export function inputProblem(schema, value, path = "input") {
-  if (schema.anyOf) {
-    return schema.anyOf.some((s) => !inputProblem(s, value, path)) ? null : `${path} 형식이 맞지 않습니다.`;
-  }
-  const bad = `${path} 형식이 맞지 않습니다.`;
-  if (schema.type === "null") return value === null ? null : bad;
-  if (schema.type === "string") return typeof value === "string" && (!schema.enum || schema.enum.includes(value)) ? null : bad;
-  if (schema.type === "integer") return Number.isInteger(value) ? null : bad;
-  if (schema.type === "array") {
-    if (!Array.isArray(value)) return bad;
-    for (const [i, v] of value.entries()) {
-      const p = inputProblem(schema.items, v, `${path}[${i}]`);
-      if (p) return p;
-    }
-    return null;
-  }
-  if (!value || typeof value !== "object") return bad;
-  for (const key of schema.required) {
-    const p = inputProblem(schema.properties[key], value[key], `${path}.${key}`);
-    if (p) return p;
-  }
-  return null;
-}
 
 const schemaOf = new Map(TOOLS.map((t) => [t.name, t.input_schema]));
 
