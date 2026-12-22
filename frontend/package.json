@@ -1,0 +1,22 @@
+{
+  "name": "ilson-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node --test src/ilson/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-kr": "5.3.2",
+    "@rhwp/core": "0.9.3",
+    "fflate": "0.8.4",
+    "framer-motion": "11.18.2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.0.1",
+    "vite": "8.0.1"
+  }
+}
