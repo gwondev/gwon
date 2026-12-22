@@ -359,6 +359,17 @@ const SCHEMA = [
     FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
+  // 「할말」(/halmal) 보관함. 로그인한 사용자가 직접 저장한 결과만 들어간다.
+  `CREATE TABLE IF NOT EXISTS halmal_cases (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    owner_id INT NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    plan_json MEDIUMTEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_halmal_owner (owner_id, created_at),
+    FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
   // ── Google Drive 연동 ──────────────────────────────────────────────
   // 연결된 Drive 계정(싱글턴). refresh token 은 AES-256-GCM 으로 암호화 저장.
   `CREATE TABLE IF NOT EXISTS drive_credentials (

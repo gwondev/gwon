@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import TopBar from "./components/TopBar";
 import SiteFooter from "./components/SiteFooter";
@@ -13,9 +14,19 @@ import VaultStudio from "./pages/VaultStudio";
 import ScrollToTop from "./components/ScrollToTop";
 import "./styles/cosmic.css";
 
+// 「할말」은 이 사이트의 상단바·배경을 쓰지 않는 독립 페이지라 따로 불러온다.
+const HalmalPage = lazy(() => import("./halmal/HalmalPage"));
+
 export default function App() {
   const location = useLocation();
   const path = location.pathname;
+  if (path.replace(/\/+$/, "").toLowerCase() === "/halmal") {
+    return (
+      <Suspense fallback={null}>
+        <HalmalPage />
+      </Suspense>
+    );
+  }
   // 홈·일정·바이낸스·마이페이지는 블랙 골드 톤. 세부 포트폴리오 페이지만 코스믹.
   const isHome = path === "/";
   const phone = new URLSearchParams(location.search).has("phone");

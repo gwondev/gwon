@@ -60,6 +60,11 @@ GOOGLE_DRIVE_ROOT_FOLDER_ID="$(read_val GOOGLE_DRIVE_ROOT_FOLDER_ID "$SRC")"
 
 GEMINI_API_KEY="$(read_val GWON_GEMINI_API_KEY "$SRC")"
 
+# Claude (/halmal 전용). CLAUDE_WORKSPACE_ID 는 키가 특정 워크스페이스에 묶이지 않은 경우에만 필요하다.
+CLAUDE_API_KEY="$(read_val CLAUDE_API_KEY "$SRC")"
+CLAUDE_WORKSPACE_ID="$(read_val CLAUDE_WORKSPACE_ID "$SRC")"
+HALMAL_DAILY_CAP="$(read_val HALMAL_DAILY_CAP "$SRC")"
+
 # 바이낸스 (SUPER_ADMIN 전용 /BINANCE 대시보드) — 출금 권한 없는 조회/거래용 키
 BINANCE_API_KEY="$(read_val BINANCE_API_KEY "$SRC")"
 [[ -z "$BINANCE_API_KEY" ]] && BINANCE_API_KEY="$(read_val GWON_BINANCE_API_KEY "$SRC")"
@@ -100,6 +105,9 @@ fi
 if [[ -z "$GEMINI_API_KEY" ]]; then
   echo "[prepare-env] 경고: GWON_GEMINI_API_KEY 를 찾지 못했습니다. AI 챗봇이 동작하지 않습니다." >&2
 fi
+if [[ -z "$CLAUDE_API_KEY" ]]; then
+  echo "[prepare-env] 경고: CLAUDE_API_KEY 를 찾지 못했습니다. /halmal 이 '준비 중'으로 표시됩니다." >&2
+fi
 if [[ -z "$BINANCE_API_KEY" || -z "$BINANCE_SECRET_KEY" ]]; then
   echo "[prepare-env] 경고: BINANCE_API_KEY / BINANCE_SECRET_KEY 를 찾지 못했습니다. /BINANCE 대시보드의 잔고·포지션 조회가 비활성화됩니다. (공개 스캐너는 정상 동작)" >&2
 fi
@@ -130,6 +138,9 @@ GOOGLE_DRIVE_REFRESH_TOKEN=${GOOGLE_DRIVE_REFRESH_TOKEN}
 GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON=${GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON}
 GOOGLE_DRIVE_ROOT_FOLDER_ID=${GOOGLE_DRIVE_ROOT_FOLDER_ID}
 GEMINI_API_KEY=${GEMINI_API_KEY}
+CLAUDE_API_KEY=${CLAUDE_API_KEY}
+CLAUDE_WORKSPACE_ID=${CLAUDE_WORKSPACE_ID}
+HALMAL_DAILY_CAP=${HALMAL_DAILY_CAP}
 BINANCE_API_KEY=${BINANCE_API_KEY}
 BINANCE_SECRET_KEY=${BINANCE_SECRET_KEY}
 CLOUDFLARE_TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
@@ -159,6 +170,7 @@ echo "  - GOOGLE_DRIVE_REFRESH_TOKEN       : $(mask "$GOOGLE_DRIVE_REFRESH_TOKEN
 echo "  - GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON: $(mask "$GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON" "없음 — 인라인 JSON 또는 경로")"
 echo "  - GOOGLE_DRIVE_ROOT_FOLDER_ID      : $(mask "$GOOGLE_DRIVE_ROOT_FOLDER_ID" "없음 — 금고 루트 미지정")"
 echo "  - GEMINI_API_KEY         : $(mask "$GEMINI_API_KEY" "없음 — 챗봇 비활성")"
+echo "  - CLAUDE_API_KEY         : $(mask "$CLAUDE_API_KEY" "없음 — /halmal 비활성")"
 echo "  - BINANCE_API_KEY        : $(mask "$BINANCE_API_KEY" "없음 — 잔고·포지션 비활성")"
 echo "  - BINANCE_SECRET_KEY     : $(mask "$BINANCE_SECRET_KEY" "없음 — 잔고·포지션 비활성")"
 echo "  - CLOUDFLARE_TUNNEL_TOKEN: $(mask "$CLOUDFLARE_TUNNEL_TOKEN" "없음 — 터널 비활성")"

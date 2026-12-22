@@ -30,6 +30,11 @@ services:
       GOOGLE_DRIVE_ROOT_FOLDER_ID: ${GOOGLE_DRIVE_ROOT_FOLDER_ID:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+      # 「할말」(/halmal) 용 Claude 키. 없으면 /halmal 만 "준비 중"으로 표시된다
+      CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
+      CLAUDE_WORKSPACE_ID: ${CLAUDE_WORKSPACE_ID:-}
+      HALMAL_MODEL: ${HALMAL_MODEL:-claude-opus-5-6}
+      HALMAL_DAILY_CAP: ${HALMAL_DAILY_CAP:-200}
       # 키가 없어도 배포는 되도록 기본값 지정 (없으면 /BINANCE 잔고 조회만 비활성)
       BINANCE_API_KEY: ${BINANCE_API_KEY:-}
       BINANCE_SECRET_KEY: ${BINANCE_SECRET_KEY:-}
