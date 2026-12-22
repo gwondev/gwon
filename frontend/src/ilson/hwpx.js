@@ -152,9 +152,9 @@ function findSlots(para, cell) {
   if (/^(?:년\s|\s?\((?:서명|인\)))/.test(text)) slots.push({ kind: "lead", from: 0, to: 0 });
   if (!tail) {
     if (inCell && cell.writable) add("end", 0, text.length);
-  } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && NUMBER_ONLY.test(tail))) {
+  } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && para.isLast && NUMBER_ONLY.test(tail))) {
     add("end", tail.length, text.length);
-  } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(※*]|^\d+\./.test(tail.trim()) && (!/^[①-⑳]/.test(tail.trim()) || NUMBERED.test(tail.trim()))) {
+  } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && /[가-힣A-Za-z①-⑳]/.test(tail) && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(※*]|^\d+\./.test(tail.trim()) && (!/^[①-⑳]/.test(tail.trim()) || NUMBERED.test(tail.trim()))) {
     slots.push({ kind: cell.after, from: text.length, to: text.length });
   }
   return slots.sort((x, y) => x.from - y.from);
@@ -332,7 +332,7 @@ export function openTemplate(bytes) {
   };
 
   // 번호는 화면에 보이는 순서(줄 목록 순서)로 붙인다.
-  const number = (para, rowLabel, group = rowLabel) => {
+  const number = (para, rowLabel, group = rowLabel, column = "") => {
     let at = 0;
     let last = null;
     const boxes = para.slots.filter((s) => s.kind === "check");
@@ -344,9 +344,9 @@ export function openTemplate(bytes) {
       const linked = last && last.kind === "gap" && /^[-~.]$/.test(own); // "번호: ___ - ___" 는 한 이름표의 칸들이다
       const after = para.text.slice(s.to).trim().split(/\s{2,}|\[/)[0];
       const beside = s.kind === "check" && boxFirst ? para.text.slice(s.to, para.slots.find((x) => x.from >= s.to && x !== s)?.from).trim().split(/\s{2,}|\n/)[0].replace(/[\s,:：(]+$/, "").slice(0, 40) : "";
-      s.label = (beside ? beside : linked ? last.label : own.replace(/[:：(]+$/, "").trim() || rowLabel || after).replace(/\s+/g, " ").slice(-40);
+      s.label = (beside ? beside : linked ? last.label : own.replace(/[:：(]+$/, "").trim() || column || rowLabel || after).replace(/\s+/g, " ").slice(-40);
       s.unit = s.kind !== "check" && /^[가-힣㎡]/.test(after) && UNIT_RE.test(after) ? after.split(/[\s(,]/)[0].slice(0, 4) : "";
-      s.private = s.kind !== "check" && (linked ? last.private : PRIVATE_RE.test(own || rowLabel));
+      s.private = s.kind !== "check" && (linked ? last.private : PRIVATE_RE.test(own || column || rowLabel));
       s.name = nameOf(s.label || para.heading || "", group || rowLabel, s.unit);
       slots.push(s);
       last = s;
@@ -362,7 +362,10 @@ export function openTemplate(bytes) {
       for (const cell of item.cells) {
         const text = cell.lines.map((l) => l.para.text.trim()).filter(Boolean).join(" ");
         const open = cell.lines.some((l) => l.para.slots.length);
-        for (const l of cell.lines) number(l.para, open && text && !l.para.text.trim() ? text : labels.at(-1) || "", group);
+        for (const l of cell.lines) {
+          const row = open && text && !l.para.text.trim() ? text : labels.at(-1) || "";
+          number(l.para, row, group, labels.length === item.above.length ? l.para.heading : ""); // 줄 이름이 없는 표는 열 이름을 붙인다
+        }
         if (!open && text) {
           group = beside && group.length + text.length < 24 ? `${group} ${text}` : text;
           labels.push(text);

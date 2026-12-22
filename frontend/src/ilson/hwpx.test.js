@@ -140,3 +140,9 @@ test("붙임 문서는 사진 뒤에 빈 줄을 남기지 않는다", () => {
   const xml = section(buildAttachment({ title: "사진대지", blocks: [{ type: "photo", photo: "1", caption: "앞" }, { type: "photo", photo: "1", caption: "뒤" }] }, { 1: photo }));
   assert.match(xml, /<\/hp:tbl><hp:t><\/hp:t><\/hp:run><\/hp:p><\/hs:sec>$/);
 });
+
+test("표의 빈칸은 열 이름으로 부르고, 주민등록번호 열은 본인만 적는다", () => {
+  const tpl = openTemplate(buildAttachment({ title: "신청서", blocks: [{ type: "table", head: ["성명", "주민등록번호", "관계"], rows: [["", "", ""], ["", "", ""]] }] }, {}));
+  assert.deepEqual(tpl.slots.map((s) => s.label), ["성명", "주민등록번호", "관계", "성명", "주민등록번호", "관계"]);
+  assert.deepEqual(tpl.slots.map((s) => s.private), [false, true, false, false, true, false]);
+});
