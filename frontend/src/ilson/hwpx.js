@@ -113,6 +113,8 @@ function isDecorative(text, from, to) {
   const before = text.slice(0, from);
   const after = text.slice(to).trimStart();
   const prev = before.trimEnd().slice(-1);
+  if (/^\d{1,2}$/.test(before.trim()) && /^[가-힣]{2}/.test(after)) return true; // "01  참가자 정보" 같은 제목 번호
+  if (/^[·ㆍ|]/.test(after) || /[·ㆍ|]/.test(prev)) return true; // 가운뎃점을 띄운 빈칸
   if (/^(?:귀하|귀중|※|\*|▶|→|➔|\[\s*\]|□)/.test(after)) return true;
   if (LAST_LABEL.test(after.trimEnd()) && !/\s/.test(after.trimEnd())) return true;
   if (!before.trim() && /^(?:\([^)]*(?:다|요|시오|작성)\.?\)|-\s*[가-힣]|[가-힣]\.\s)/.test(after)) return true; // 들여 쓴 안내문
@@ -142,9 +144,10 @@ function findSlots(para, cell) {
   for (const m of text.matchAll(GAP_RE)) {
     let from = m.index;
     let to = m.index + m[0].length;
-    if (used[from] || to === text.length) continue;
+    const line = m[0][0] === "_"; // 밑줄은 어디에 있든 적는 자리다
+    if (used[from] || (!line && (to === text.length || text[from - 1] === "_"))) continue;
     if (m[0][0] === "(") (from += 1), (to -= 1);
-    else if (isDecorative(text, from, to)) continue;
+    else if (!line && isDecorative(text, from, to)) continue;
     add("gap", from, to);
   }
   const inCell = Boolean(cell);
@@ -166,6 +169,7 @@ function findSlots(para, cell) {
 function readFills(header) {
   const dark = new Set();
   const borderless = new Set();
+  const tinted = new Set(); // 바탕에 색이 있는 칸은 이름표다
   const centered = new Set(); // 가운데로 맞춘 문단은 대개 칸 이름이다
   walk(parseXml(header), (el) => {
     if (el.name === "hh:paraPr" && attr(kid(el, "hh:align"), "horizontal") === "CENTER") centered.add(attr(el, "id"));
@@ -178,9 +182,10 @@ function readFills(header) {
       if (!color) return;
       const [r, g, b] = [0, 2, 4].map((i) => parseInt(color.slice(i, i + 2), 16));
       if (r === g && g === b && r < 225 && r > 60) dark.add(id);
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 4) tinted.add(id);
     });
   });
-  return { dark, borderless, centered };
+  return { dark, borderless, centered, tinted };
 }
 
 const OFFICE_LABEL = /^(?:접수\s*번호|접수\s*일자?|접수\s*일시|처리\s*기간|담당\s*공무원)/;
@@ -198,7 +203,7 @@ export function openTemplate(bytes) {
   });
   const names = Object.keys(files).filter((n) => /^Contents\/section\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
   if (!names.length || !files["Contents/header.xml"]) throw new Error("한글 문서가 아니에요.");
-  const { dark, borderless, centered } = readFills(strFromU8(files["Contents/header.xml"]));
+  const { dark, borderless, centered, tinted } = readFills(strFromU8(files["Contents/header.xml"]));
 
   const paras = [];
   const slots = [];
@@ -268,7 +273,7 @@ export function openTemplate(bytes) {
         const written = texts.filter((t) => t.text.trim());
         // 이름표만 있는 칸: 두 줄이 들어가면 아랫줄에, 한 줄뿐이면 이름표 옆에 적는다.
         const width = Number(attr(kid(tc, "hp:cellSz"), "width")) || 0;
-        const labelOnly = texts.length <= 2 && !centered.has(attr(list[0], "paraPrIDRef"));
+        const labelOnly = texts.length <= 2 && !tinted.has(fill) && !centered.has(attr(list[0], "paraPrIDRef"));
         const wide = width > 9000 && widthOf(texts[0].text) * 600 < width * 0.7 && "after";
         const top = attr(sub, "vertAlign") === "TOP";
         const after = !labelOnly ? null : height < 2400 ? wide : top ? "below" : BESIDE.test(texts[0].text.trim()) && wide;
@@ -337,13 +342,14 @@ export function openTemplate(bytes) {
     let last = null;
     const boxes = para.slots.filter((s) => s.kind === "check");
     const lead = boxes.length ? para.text.slice(0, boxes[0].from).trim() : "";
-    const boxFirst = !lead || /[:：]$/.test(lead); // "[ ]농업인 [ ]농업법인"은 이름이 뒤에, "예[ ], 아니오[ ]"는 앞에 있다
+    // "[ ]농업인 [ ]농업법인"은 이름이 뒤에, "예[ ], 아니오[ ]"는 앞에 있다. 마지막 칸 뒤에 낱말이 있으면 뒤쪽이다.
+    const boxFirst = !lead || /[:：]$/.test(lead) || (boxes.length > 1 && !/^\s*[,)]/.test(para.text.slice(boxes[0].to)) && /^\s*[가-힣①-⑳A-Z]/.test(para.text.slice(boxes.at(-1).to)));
     for (const s of para.slots) {
       s.id = slots.length + 1;
       const own = para.text.slice(at, s.from).replace(/\s+/g, " ").replace(/^[\s,)]+/, "").trim();
       const linked = last && last.kind === "gap" && /^[-~.]$/.test(own); // "번호: ___ - ___" 는 한 이름표의 칸들이다
       const after = para.text.slice(s.to).trim().split(/\s{2,}|\[/)[0];
-      const beside = s.kind === "check" && boxFirst ? para.text.slice(s.to, para.slots.find((x) => x.from >= s.to && x !== s)?.from).trim().split(/\s{2,}|\n/)[0].replace(/[\s,:：(]+$/, "").slice(0, 40) : "";
+      const beside = s.kind === "check" && boxFirst ? para.text.slice(s.to, para.slots.find((x) => x.from >= s.to && x !== s)?.from).trim().split(/\s{2,}|\n/)[0].replace(/^([^()]*)\).*$/, "$1").replace(/[\s,:：(]+$/, "").slice(0, 40) : "";
       s.label = (beside ? beside : linked ? last.label : own.replace(/[:：(]+$/, "").trim() || column || rowLabel || after).replace(/\s+/g, " ").slice(-40);
       s.unit = s.kind !== "check" && /^[가-힣㎡]/.test(after) && UNIT_RE.test(after) ? after.split(/[\s(,]/)[0].slice(0, 4) : "";
       s.private = s.kind !== "check" && (linked ? last.private : PRIVATE_RE.test(own || column || rowLabel));
@@ -401,6 +407,7 @@ function slotText(para, slot, value) {
   }
   const room = widthOf(original);
   const prev = text[slot.from - 1] || "";
+  if (original[0] === "_") return v + pad(room - widthOf(v));
   if (prev === "(" && text[slot.to] === ")") {
     const rest = room - widthOf(v);
     return pad(Math.floor(rest / 2)) + v + pad(Math.ceil(rest / 2));

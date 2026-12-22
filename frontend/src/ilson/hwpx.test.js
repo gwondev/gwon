@@ -146,3 +146,17 @@ test("표의 빈칸은 열 이름으로 부르고, 주민등록번호 열은 본
   assert.deepEqual(tpl.slots.map((s) => s.label), ["성명", "주민등록번호", "관계", "성명", "주민등록번호", "관계"]);
   assert.deepEqual(tpl.slots.map((s) => s.private), [false, true, false, false, true, false]);
 });
+
+test("밑줄은 줄 끝에 있어도 적는 자리이고, 제목 번호와 가운뎃점 사이는 아니다", () => {
+  const tpl = openTemplate(buildAttachment({ title: "신청서", blocks: [{ type: "text", text: "휴대전화: __________  이메일: __________" }, { type: "text", text: "01  참가자 정보" }, { type: "text", text: "세종대학교  ·  컴퓨터과" }] }, {}));
+  assert.deepEqual(tpl.slots.map((s) => s.label), ["휴대전화", "이메일"]);
+  const filled = openTemplate(fillTemplate(tpl, { 1: "010", 2: "a@b.c" }).bytes);
+  assert.ok(filled.paras.some((p) => /^휴대전화: 010 {8,}이메일: a@b\.c/.test(p.text)));
+});
+
+test("동의 칸은 바로 뒤의 낱말로 부른다", () => {
+  const names = (text) => openTemplate(buildAttachment({ title: "동의서", blocks: [{ type: "text", text }] }, {})).slots.map((s) => s.label);
+  assert.deepEqual(names("수집·이용에 □ 동의합니다. □ 동의하지 않습니다."), ["동의합니다.", "동의하지 않습니다."]);
+  assert.deepEqual(names("위와 같이 동의하십니까? [ ] 동의함 [ ] 동의안함"), ["동의함", "동의안함"]);
+  assert.deepEqual(names("예[ ], 아니오[ ]"), ["예", "아니오"]);
+});
