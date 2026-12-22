@@ -142,7 +142,7 @@ function findSlots(para, cell) {
   }
   const inCell = Boolean(cell);
   // "년  월  일", "(서명 또는 인)" 앞에 빈칸이 없으면 맨 앞에 끼워 넣을 자리를 만든다.
-  if (/^(?:년\s|\((?:서명|인\)))/.test(text)) slots.push({ kind: "lead", from: 0, to: 0 });
+  if (/^(?:년\s|\s?\((?:서명|인\)))/.test(text)) slots.push({ kind: "lead", from: 0, to: 0 });
   if (!tail) {
     if (inCell && cell.writable) add("end", 0, text.length);
   } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && NUMBER_ONLY.test(tail))) {
@@ -211,9 +211,9 @@ export function openTemplate(bytes) {
       cells.forEach((cell, i) => {
         const seal = cell.lines[0]?.para;
         const name = cells[i - 1]?.lines[0]?.para;
-        if (!name?.text.trim() || name.slots.length || seal?.slots[0]?.kind !== "lead" || !/^\(서명/.test(seal.text)) return;
+        if (!name?.text.trim() || name.slots.length || seal?.slots[0]?.kind !== "lead" || !/^\s?\(서명/.test(seal.text)) return;
         seal.slots.shift();
-        name.slots = [{ kind: "after", from: name.text.length, to: name.text.length, para: name.index, office: false }];
+        name.slots = [{ kind: "after", from: name.text.trimEnd().length, to: name.text.length, para: name.index, office: false }];
       });
     }
   };
