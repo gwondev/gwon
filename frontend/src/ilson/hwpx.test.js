@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { buildAttachment } from "./attachment.js";
 import { describe, fillTemplate, openTemplate, printedText } from "./hwpx.js";
 
@@ -159,4 +159,14 @@ test("동의 칸은 바로 뒤의 낱말로 부른다", () => {
   assert.deepEqual(names("수집·이용에 □ 동의합니다. □ 동의하지 않습니다."), ["동의합니다.", "동의하지 않습니다."]);
   assert.deepEqual(names("위와 같이 동의하십니까? [ ] 동의함 [ ] 동의안함"), ["동의함", "동의안함"]);
   assert.deepEqual(names("예[ ], 아니오[ ]"), ["예", "아니오"]);
+});
+
+test("안내 문구 아래에 비워 둔 줄도 적는 자리로 본다", () => {
+  const bytes = buildAttachment({ title: "소개서", blocks: [{ type: "table", rows: [["개발 목적", "어떤 문제를 해결하나요?"]] }] }, {});
+  const files = unzipSync(bytes);
+  files["Contents/section0.xml"] = strToU8(strFromU8(files["Contents/section0.xml"]).replace("해결하나요?", "해결하나요?<hp:lineBreak/><hp:lineBreak/>"));
+  const tpl = openTemplate(zipSync(files));
+  assert.equal(tpl.slots.length, 1);
+  const filled = openTemplate(fillTemplate(tpl, { 1: "신고를 돕습니다." }).bytes);
+  assert.ok(filled.paras.some((p) => p.text === "어떤 문제를 해결하나요?\n신고를 돕습니다."));
 });
