@@ -124,13 +124,26 @@ const LODGING = {
   off: { weekday: [[2, 0], [1, 10], [0, 20]], weekend: [[2, 0], [1, 20], [0, 30]] },
 };
 
-/** 숙소 취소 환급액 */
-export function lodgingCancel({ total_price, checkin_date, cancel_date, season, day_type }) {
+// 위약금 없이 취소할 수 있는 경우
+const WAIVERS = {
+  within_24h: { rule: "lodging-24h", line: "24시간 이내 취소라 위약금 없음", note: "예약 시각이 적힌 화면을 저장해 두세요." },
+  disaster: { rule: "lodging-disaster", line: "천재지변이라 위약금 없음", note: "기상특보나 도로 통제 안내를 저장해 두세요." },
+};
+
+/** 숙소 취소 환급액 (소비자 사정) */
+export function lodgingCancel({ total_price, checkin_date, cancel_date, season, day_type, waiver }) {
   const total = money(total_price, "총 요금");
   const daysLeft = diffDays(parseDate(checkin_date, "숙박일"), parseDate(cancel_date, "취소일"));
   if (daysLeft < 0) throw new CalcInputError("취소일이 숙박일보다 늦습니다.");
   const table = LODGING[season]?.[day_type];
   if (!table) throw new CalcInputError("성수기 여부 또는 요일 구분이 올바르지 않습니다.");
+  if (waiver === "within_24h" && daysLeft === 0) {
+    throw new CalcInputError("숙박일 당일에는 24시간 이내 무료 취소가 적용되지 않습니다. waiver 를 none 으로 다시 계산하세요.");
+  }
+  if (WAIVERS[waiver]) {
+    const { rule, line, note } = WAIVERS[waiver];
+    return { rule_ids: [rule], label: "돌려받을 금액", amount: total, lines: [{ label: "낸 돈", amount: total }, { label: line, amount: 0 }], note };
+  }
   const rate = table.find(([min]) => daysLeft >= min)[1];
   const cut = Math.floor((total * rate) / 100);
   return {

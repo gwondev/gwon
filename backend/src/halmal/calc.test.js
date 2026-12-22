@@ -83,3 +83,13 @@ test("규정집: id 중복이 없고 상황마다 근거가 있다", () => {
   for (const s of Object.keys(SITUATIONS)) assert.ok(findRules(s).length > 0, s);
   for (const r of RULES) assert.ok(r.source && r.url.startsWith("https://") && getRule(r.id));
 });
+
+test("숙소: 위약금 없이 취소하는 경우", () => {
+  const base = { total_price: 180_000, checkin_date: "2026-12-26", cancel_date: "2026-12-25", season: "peak", day_type: "weekend" };
+  assert.equal(lodgingCancel({ ...base, waiver: "none" }).amount, 18_000);
+  assert.equal(lodgingCancel({ ...base, waiver: "within_24h" }).amount, 180_000);
+  assert.deepEqual(lodgingCancel({ ...base, waiver: "within_24h" }).rule_ids, ["lodging-24h"]);
+  // 숙박일 당일에는 24시간이 안 됐어도 무료가 아니다. 천재지변은 당일도 된다.
+  assert.throws(() => lodgingCancel({ ...base, cancel_date: "2026-12-26", waiver: "within_24h" }), CalcInputError);
+  assert.equal(lodgingCancel({ ...base, cancel_date: "2026-12-26", waiver: "disaster" }).amount, 180_000);
+});

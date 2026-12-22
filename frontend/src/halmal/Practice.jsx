@@ -154,7 +154,7 @@ export default function Practice({ sessionId, plan, token, onClose }) {
 
       {stage === "call" && (
         <>
-          <div className="hm-call__body" aria-live="polite">
+          <div className="hm-call__body" aria-live="polite" aria-busy={busy}>
             {turns.map((t, i) => (
               <p key={i} className={`hm-line hm-line--${t.who}`}>
                 <span className="hm-sr">{t.who === "me" ? "나" : "AI 상담원"}</span>
@@ -174,14 +174,16 @@ export default function Practice({ sessionId, plan, token, onClose }) {
           >
             <div className="hm-call__row">
               {Recognition && (
-                <button type="button" className={`hm-round hm-mic ${listening ? "is-on" : ""}`} onClick={listen} disabled={busy || left === 0} aria-label={listening ? "말하기 끝내기" : "목소리로 말하기"} aria-pressed={listening}>
+                <button type="button" className={`hm-round hm-mic ${listening ? "is-on" : ""}`} onClick={listen} disabled={busy || left === 0} aria-label={listening ? "말하기 끝내기" : "목소리로 말하기"}>
                   <Icon name="mic" />
                 </button>
               )}
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={listening ? "듣고 있어요" : "할 말을 적어 보세요"}
+                placeholder={listening ? "듣고 있어요…" : "할 말을 적어 보세요…"}
+                name="line"
+                autoComplete="off"
                 aria-label="상담원에게 할 말"
                 maxLength={500}
                 enterKeyHint="send"
@@ -193,7 +195,7 @@ export default function Practice({ sessionId, plan, token, onClose }) {
             </div>
             <div className="hm-call__row hm-call__row--foot">
               {canSpeak ? (
-                <button type="button" className="hm-quiet" onClick={() => setSound((v) => !v)} aria-pressed={sound}>
+                <button type="button" className="hm-quiet" onClick={() => setSound((v) => !v)}>
                   <Icon name={sound ? "sound" : "mute"} size={18} />
                   {sound ? "상담원 목소리 켜짐" : "상담원 목소리 꺼짐"}
                 </button>

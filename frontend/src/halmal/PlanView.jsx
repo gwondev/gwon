@@ -43,20 +43,18 @@ function Calc({ plan }) {
   return (
     <section className="hm-calc" aria-label="계산 결과">
       {calc.amount != null && (
-        <>
-          <dl>
-            {calc.lines.map((l) => (
-              <div key={l.label}>
-                <dt>{l.label}</dt>
-                <dd>{l.amount < 0 ? "−" : ""}{won(l.amount)}</dd>
-              </div>
-            ))}
-            <div className="hm-calc__total">
-              <dt>{calc.amount_label || calc.label}</dt>
-              <dd>{won(calc.amount)}</dd>
+        <dl>
+          {calc.lines.map((l) => (
+            <div key={l.label}>
+              <dt>{l.label}</dt>
+              <dd>{l.amount < 0 ? "−" : ""}{won(l.amount)}</dd>
             </div>
-          </dl>
-        </>
+          ))}
+          <div className="hm-calc__total">
+            <dt>{calc.amount_label || calc.label}</dt>
+            <dd>{won(calc.amount)}</dd>
+          </div>
+        </dl>
       )}
       {calc.text && (
         <p className="hm-calc__due">
@@ -94,7 +92,7 @@ function MessageTab({ plan }) {
   return (
     <>
       {editing ? (
-        <textarea className="hm-bubble hm-bubble--edit" value={text} onChange={(e) => setText(e.target.value)} aria-label="보낼 문자 고치기" autoFocus />
+        <textarea className="hm-bubble hm-bubble--edit" value={text} onChange={(e) => setText(e.target.value)} aria-label="보낼 문자 고치기" name="message" autoComplete="off" autoFocus />
       ) : (
         <p className="hm-bubble"><Marked text={text} phrases={plan.key_phrases} /></p>
       )}
@@ -158,9 +156,10 @@ export default function PlanView({ plan, onPractice, onSave, saveState }) {
 
   return (
     <article className="hm-plan">
-      <p className={`hm-verdict hm-verdict--${plan.verdict}`}>{VERDICT[plan.verdict]}</p>
       <h2 className="hm-plan__head">{plan.headline}</h2>
-      <p className="hm-plan__why">{plan.reason}</p>
+      <p className="hm-plan__why">
+        <strong className={`hm-verdict hm-verdict--${plan.verdict}`}>{VERDICT[plan.verdict]}.</strong> {plan.reason}
+      </p>
 
       {plan.calc && <Calc plan={plan} />}
       {plan.unverified_amounts?.length > 0 && (

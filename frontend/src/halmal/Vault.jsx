@@ -7,6 +7,7 @@ import Sheet from "./Sheet";
 import { deleteCase, listCases } from "./client";
 
 const day = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric" });
+const deadline = (iso) => day.format(new Date(`${iso}T00:00:00`));
 
 export default function Vault({ onClose, onLogin }) {
   const { token, user, loginWithGoogle, logout, localMode } = useAuth();
@@ -26,7 +27,7 @@ export default function Vault({ onClose, onLogin }) {
   }, [token]);
 
   const remove = async (item) => {
-    if (!window.confirm(`'${item.title}' 기록을 지울까요? 되돌릴 수 없어요.`)) return;
+    if (!window.confirm(`‘${item.title}’ 기록을 지울까요? 되돌릴 수 없어요.`)) return;
     try {
       await deleteCase(item.id, token);
       setCases((list) => list.filter((c) => c.id !== item.id));
@@ -71,7 +72,7 @@ export default function Vault({ onClose, onLogin }) {
                 <li key={c.id}>
                   <button type="button" onClick={() => setOpen(c)}>
                     <strong>{c.title}</strong>
-                    <span>{day.format(new Date(c.createdAt))} 저장{c.plan.calc?.days_left != null && `, ${c.plan.calc.text}까지`}</span>
+                    <span>{day.format(new Date(c.createdAt))} 저장{c.plan.calc?.days_left != null && `, ${deadline(c.plan.calc.text)}까지`}</span>
                   </button>
                   <button type="button" className="hm-round" onClick={() => remove(c)} aria-label={`${c.title} 지우기`}><Icon name="trash" size={18} /></button>
                 </li>
@@ -80,7 +81,7 @@ export default function Vault({ onClose, onLogin }) {
             <p className="hm-hint">{user?.email}로 로그인했어요. <button type="button" className="hm-link" onClick={logout}>로그아웃</button></p>
           </>
         )}
-        {token && !cases && !error && <p className="hm-empty">불러오고 있어요.</p>}
+        {token && !cases && !error && <p className="hm-empty">불러오고 있어요…</p>}
       </div>
     </Sheet>
   );

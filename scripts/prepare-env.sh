@@ -24,6 +24,10 @@ read_val() {
   local key="$1" file="$2" raw=""
   [[ -f "$file" ]] || return 0
   raw="$(grep -E "^[[:space:]]*${key}=" "$file" | head -n1 | sed -E "s/^[[:space:]]*${key}=//" || true)"
+  # 'export KEY=값', 'KEY = 값' 처럼 적힌 줄도 받아 준다 (위에서 못 찾았을 때만)
+  if [[ -z "$raw" ]]; then
+    raw="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$file" | head -n1 | sed -E "s/^[^=]*=//" || true)"
+  fi
   raw="${raw%$'\r'}"
   raw="${raw#"${raw%%[![:space:]]*}"}"
   raw="${raw%"${raw##*[![:space:]]}"}"

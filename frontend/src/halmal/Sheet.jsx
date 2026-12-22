@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { motion, useDragControls, useReducedMotion } from "framer-motion";
+import { motion, useDragControls, useIsPresent, useReducedMotion } from "framer-motion";
 import Icon from "./Icon";
 
 // 휴대폰에서는 아래에서 올라오는 시트, 넓은 화면에서는 가운데 창.
@@ -12,17 +12,26 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
   const panel = useRef(null);
   const drag = useDragControls();
   const reduce = useReducedMotion();
+  const present = useIsPresent();
   const wide = window.matchMedia("(min-width: 720px)").matches;
 
+  // 닫히기 시작하면 바로 뒤 화면을 쓸 수 있게 모달을 풀고, 보이는 것만 남겨 마저 내려보낸다.
+  // (show()는 포커스를 다시 가져가므로 open 속성만 되살린다.) 닫히는 도중 다시 열면 모달로 되돌린다.
   useEffect(() => {
     const el = dialog.current;
-    if (!el.open) el.showModal();
-    document.documentElement.classList.add("hm-lock");
+    const root = document.documentElement;
+    if (present) {
+      el.removeAttribute("open");
+      el.showModal();
+      root.classList.add("hm-lock");
+    } else {
+      el.setAttribute("open", "");
+    }
     return () => {
-      document.documentElement.classList.remove("hm-lock");
+      root.classList.remove("hm-lock");
       el.close();
     };
-  }, []);
+  }, [present]);
 
   const hidden = reduce ? { opacity: 0 } : wide ? { opacity: 0, scale: 0.97 } : { y: "100%" };
   const shown = reduce ? { opacity: 1 } : wide ? { opacity: 1, scale: 1 } : { y: 0 };
@@ -30,7 +39,7 @@ export default function Sheet({ title, tone = "light", onClose, children }) {
   return (
     <dialog
       ref={dialog}
-      className="hm-dialog"
+      className={`hm-dialog ${present ? "" : "is-leaving"}`}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();

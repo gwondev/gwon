@@ -1,6 +1,6 @@
 // 「할말」 (gwon.run/halmal): 말 꺼내기 어려운 환불·해지 상황에서 할 말을 만들어 주는 에이전트.
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../context/AuthContext";
 import Icon from "./Icon";
 import PlanView from "./PlanView";
@@ -21,19 +21,29 @@ const FOLLOW_UPS = [
   ["더 부드럽게", "요구 내용은 그대로 두고 말투만 더 부드럽게 바꿔 주세요."],
   ["더 짧게", "문자를 더 짧게 줄여 주세요."],
 ];
+// 답이 도착하면 화면낭독기에 한 번만 알린다.
+const ANNOUNCE = {
+  plan: (i) => `할 말이 준비됐어요. ${i.plan.headline}`,
+  ask: (i) => `질문이 있어요. ${i.question}`,
+  say: (i) => i.text,
+};
 const REPLY_PREFIX = "상대가 이렇게 답했어요: ";
 
 let nextId = Date.now();
 const make = (kind, data) => ({ id: (nextId += 1), kind, ...data });
+
+/** 답을 만들다 끊긴 기록이면, 이어서 할 수 있게 마지막에 재시도 카드를 붙인다. */
+function settle(items, message) {
+  if (items.at(-1)?.kind !== "work") return items;
+  return [...items.map((i) => (i.kind === "work" ? { ...i, live: false } : i)), make("error", { message, again: true })];
+}
 
 /** 문자 앱에 다녀오는 사이 탭이 새로 열려도 결과가 남아 있게 탭 안에만 보관한다. */
 function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORE_KEY));
     if (!saved?.items?.length) return { sessionId: null, items: [] };
-    const items = saved.items.map((i) => (i.kind === "work" ? { ...i, live: false } : i));
-    if (saved.items.at(-1).kind === "work") items.push(make("error", { message: "화면을 벗어나서 멈췄어요.", again: true }));
-    return { sessionId: saved.sessionId, items };
+    return { sessionId: saved.sessionId, items: settle(saved.items, "화면을 벗어나서 멈췄어요.") };
   } catch {
     return { sessionId: null, items: [] };
   }
@@ -72,7 +82,7 @@ function Composer({ value, onChange, photos, onPhotos, onSend, onStop, running, 
         <ul className="hm-photos">
           {photos.map((p, i) => (
             <li key={p.url.slice(-40) + i}>
-              <img src={p.url} alt={`올린 사진 ${i + 1}`} />
+              <img src={p.url} width="64" height="64" alt={`올린 사진 ${i + 1}`} />
               <button type="button" onClick={() => onPhotos((prev) => prev.filter((x) => x !== p))} aria-label={`사진 ${i + 1} 빼기`}><Icon name="close" size={14} /></button>
             </li>
           ))}
@@ -82,6 +92,8 @@ function Composer({ value, onChange, photos, onPhotos, onSend, onStop, running, 
         ref={inputRef}
         rows={big ? 4 : 1}
         value={value}
+        name="story"
+        autoComplete="off"
         maxLength={2000}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -213,6 +225,8 @@ function Ask({ item, onAnswer, active }) {
                 value={isMoney ? (digits ? Number(digits).toLocaleString("ko-KR") : "") : value}
                 onChange={(e) => setValue(e.target.value)}
                 aria-label={item.question}
+                name="answer"
+                autoComplete="off"
                 enterKeyHint="send"
               />
               {isMoney && <span aria-hidden="true">원</span>}
@@ -239,10 +253,11 @@ export default function HalmalPage() {
   const [ready, setReady] = useState(true);
   const [sheet, setSheet] = useState(null); // "practice" | "vault"
   const [saves, setSaves] = useState({}); // plan 항목 id → 저장 상태
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null); // { text, undo? }
   const abort = useRef(null);
   const input = useRef(null);
   const last = useRef(null);
+  const toastHidden = { opacity: 0, y: useReducedMotion() ? 0 : 16 };
   const started = items.length > 0;
   const lastPlan = items.findLast((i) => i.kind === "plan");
   const tail = items.at(-1);
@@ -282,7 +297,7 @@ export default function HalmalPage() {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const t = setTimeout(() => setToast(""), 3200);
+    const t = setTimeout(() => setToast(null), toast.undo ? 7000 : 3200);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -315,8 +330,11 @@ export default function HalmalPage() {
       // 409: 앞 요청이 서버에서 아직 정리 중, 410: 세션 만료
       after.push(make("error", { message: stopped ? "멈췄어요." : err.message, again: err.status !== 410, status: err.status }));
     }
-    setItems((list) => [...list.map((i) => (i.id === work.id ? { ...i, live: false } : i)), ...after]);
-    setRunning(false);
+    // 그 사이 '새로 시작'을 눌렀으면 새 화면에 아무것도 남기지 않는다.
+    setItems((list) =>
+      list.some((i) => i.id === work.id) ? [...list.map((i) => (i.id === work.id ? { ...i, live: false } : i)), ...after] : list,
+    );
+    if (abort.current === controller) setRunning(false);
   };
 
   const send = (text = draft, pics = photos) => {
@@ -332,12 +350,26 @@ export default function HalmalPage() {
 
   const reset = () => {
     abort.current?.abort();
+    abort.current = null;
+    setRunning(false);
     setItems([]);
     setSessionId(null);
     setDraft("");
     setPhotos([]);
-    setSaves({});
     window.scrollTo(0, 0);
+    if (items.some((i) => i.kind === "plan" || i.kind === "ask")) {
+      setToast({
+        text: "새로 시작했어요.",
+        undo: () => {
+          abort.current?.abort();
+          abort.current = null;
+          setRunning(false);
+          setItems(settle(items, "새로 시작하느라 멈췄어요."));
+          setSessionId(sessionId);
+          setToast(null);
+        },
+      });
+    }
   };
 
   // 서버가 말을 받기 전에 실패했으면(세션 없음, 한도 초과 등) 같은 말을 다시 보내고, 받은 뒤면 이어서 돌린다.
@@ -358,7 +390,7 @@ export default function HalmalPage() {
       setSaves((s) => ({ ...s, [item.id]: "saved" }));
     } catch (e) {
       setSaves((s) => ({ ...s, [item.id]: "idle" }));
-      setToast(e.message);
+      setToast({ text: e.message });
     }
     return undefined;
   };
@@ -375,7 +407,7 @@ export default function HalmalPage() {
       onStop={() => abort.current?.abort()}
       running={running}
       disabled={!ready}
-      placeholder={!started ? "예) 헬스장 6개월권을 끊었는데 환불이 안 된대요" : tail?.kind === "ask" ? "직접 답해도 돼요" : "상대의 답장이나 고치고 싶은 점"}
+      placeholder={!started ? "예) 헬스장 6개월권을 끊었는데 환불이 안 된대요…" : tail?.kind === "ask" ? "직접 답해도 돼요…" : "상대의 답장이나 고치고 싶은 점…"}
     />
   );
 
@@ -383,7 +415,7 @@ export default function HalmalPage() {
     <div className="hm">
       <header className="hm-top">
         <div>
-          <button type="button" className="hm-logo" onClick={reset} aria-label="할말 처음으로"><mark>할말</mark></button>
+          <button type="button" className="hm-logo" onClick={reset} aria-label="할말 처음으로"><mark translate="no">할말</mark></button>
           <nav>
             {started && <button type="button" className="hm-quiet" onClick={reset}>새로 시작</button>}
             <button type="button" className="hm-quiet" onClick={() => setSheet("vault")}><Icon name="box" size={18} />보관함</button>
@@ -391,7 +423,10 @@ export default function HalmalPage() {
         </div>
       </header>
 
+      <p className="hm-sr" role="status">{!running && ANNOUNCE[tail?.kind]?.(tail)}</p>
+
       <main className={started ? "hm-thread" : ""}>
+        {started && <h1 className="hm-sr">할말</h1>}
         {!ready && <p className="hm-warn hm-notready" role="status">지금은 AI 연결을 준비하고 있어요. 잠시 뒤에 다시 와 주세요.</p>}
 
         {!started && (
@@ -472,9 +507,10 @@ export default function HalmalPage() {
         )}
         {sheet === "vault" && <Vault key="vault" onClose={() => setSheet(null)} />}
         {toast && (
-          <motion.p key="toast" className="hm-toast" role="status" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ type: "spring", bounce: 0, duration: 0.35 }}>
-            {toast}
-          </motion.p>
+          <motion.div key="toast" className={`hm-toast ${started ? "" : "hm-toast--low"}`} role="status" initial={toastHidden} animate={{ opacity: 1, y: 0 }} exit={toastHidden} transition={{ type: "spring", bounce: 0, duration: 0.35 }}>
+            {toast.text}
+            {toast.undo && <button type="button" onClick={toast.undo}>되돌리기</button>}
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

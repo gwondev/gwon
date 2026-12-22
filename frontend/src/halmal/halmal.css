@@ -16,6 +16,7 @@ html.hm-on {
   color-scheme: light;
   background: #fff;
   scrollbar-gutter: auto;
+  scroll-padding: 5rem 0 7rem; /* 위아래 고정 막대에 포커스가 가리지 않게 */
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
@@ -34,6 +35,8 @@ html.hm-lock { overflow: hidden; }
   letter-spacing: -0.005em;
   font-size: 1rem;
   line-height: 1.6;
+  caret-color: var(--hm-green);
+  overflow-wrap: anywhere;
 }
 .hm { min-height: 100dvh; display: flex; flex-direction: column; }
 .hm main { flex: 1; width: 100%; max-width: 40rem; margin: 0 auto; padding: 0 1.25rem 2rem; }
@@ -107,7 +110,7 @@ html.hm-lock { overflow: hidden; }
 
 /* ── 첫 화면 ── */
 .hm-intro { padding-top: clamp(1.25rem, 5vh, 3.5rem); }
-.hm-intro h1 { font-size: clamp(1.875rem, 8.2vw, 3rem); line-height: 1.22; font-weight: 800; letter-spacing: -0.045em; text-wrap: balance; }
+.hm-intro h1 { font-size: clamp(1.875rem, 8.2vw, 3rem); line-height: 1.22; font-weight: 800; letter-spacing: -0.04em; text-wrap: balance; }
 .hm-intro__words p { margin-top: 0.875rem; color: var(--hm-soft); font-size: 1.0625rem; max-width: 30rem; }
 .hm-demo { margin: 1.75rem 0 1.5rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; }
 .hm-demo p { max-width: 21rem; padding: 0.7rem 1rem; border-radius: 20px 20px 6px 20px; font-size: 1rem; line-height: 1.5; }
@@ -193,17 +196,17 @@ html.hm-lock { overflow: hidden; }
 .hm-error .hm-btn { flex: none; background: #fff; }
 
 /* ── 결과 ── */
-.hm-verdict { font-size: 0.9375rem; font-weight: 600; color: var(--hm-green); }
+.hm-verdict { font-weight: 700; color: var(--hm-green); }
 .hm-verdict--partial { color: #7a5200; }
 .hm-verdict--weak { color: var(--hm-red); }
-.hm-plan__head { margin-top: 0.25rem; font-size: clamp(1.5rem, 6.4vw, 2rem); line-height: 1.32; font-weight: 800; letter-spacing: -0.04em; text-wrap: pretty; }
+.hm-plan__head { font-size: clamp(1.5rem, 6.4vw, 2rem); line-height: 1.32; font-weight: 800; letter-spacing: -0.04em; text-wrap: pretty; }
 .hm-plan__why { margin-top: 0.625rem; color: var(--hm-soft); }
 
 .hm-calc { margin-top: 1.375rem; padding: 1.125rem 1.25rem; border-radius: 18px; background: var(--hm-ground); }
 .hm-calc dl { display: grid; gap: 0.375rem; }
-.hm-calc dl > div { display: flex; justify-content: space-between; gap: 1rem; }
-.hm-calc dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hm-calc dt { color: var(--hm-soft); }
+.hm-calc dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
+.hm-calc dd { flex: none; max-width: 100%; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.hm-calc dt { flex: 1 1 6rem; color: var(--hm-soft); }
 .hm-calc__total { align-items: baseline; margin-top: 0.375rem; padding-top: 0.75rem; border-top: 1.5px solid var(--hm-ink); }
 .hm-calc__total dt { color: var(--hm-ink); font-weight: 600; }
 .hm-calc__total dd { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; }
@@ -247,11 +250,13 @@ html.hm-lock { overflow: hidden; }
 .hm-rules { margin-top: 1rem; }
 .hm-rules summary { font-weight: 600; }
 .hm-rules ul { display: grid; gap: 1.25rem; padding-top: 0.5rem; }
+.hm-rules .hm-link { display: inline-block; padding: 0.25rem 0; }
 .hm-rules li p { margin: 0.25rem 0; font-size: 0.9375rem; color: var(--hm-soft); }
 
 /* ── 시트 ── */
 .hm-dialog { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: clip; /* hidden 이면 포커스가 갈 때 화면이 밀린다 */ }
 .hm-dialog::backdrop { background: none; }
+.hm-dialog.is-leaving { pointer-events: none; z-index: 20; }
 .hm-scrim { position: absolute; inset: 0; background: rgba(9, 22, 17, 0.5); }
 .hm-sheet { position: absolute; left: 0; right: 0; bottom: 0; height: min(92dvh, 52rem); display: flex; flex-direction: column; border-radius: 26px 26px 0 0; background: #fff; box-shadow: 0 -12px 60px rgba(9, 22, 17, 0.25); }
 /* 위로 살짝 당겨질 때 바닥이 비어 보이지 않게 아래를 이어 칠한다 */
@@ -313,12 +318,22 @@ html.hm-lock { overflow: hidden; }
 .hm-after { font-size: 1.1875rem; font-weight: 700; line-height: 1.6; }
 .hm-after mark { color: var(--hm-ink); background: var(--hm-pen); padding: 0.1em 0.3em; border-radius: 4px; }
 
+.hm-toast button { margin-left: 0.875rem; font-weight: 700; color: var(--hm-pen); position: relative; }
+.hm-toast button::after { content: ""; position: absolute; inset: -12px; }
 .hm-toast { position: fixed; left: 50%; bottom: calc(6.5rem + env(safe-area-inset-bottom)); z-index: 6; translate: -50% 0; width: max-content; max-width: calc(100vw - 2.5rem); padding: 0.75rem 1.125rem; border-radius: 16px; background: var(--hm-ink); color: #fff; font-size: 0.9375rem; }
+.hm-toast--low { bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
 
+/* 동작 줄이기: 움직임은 빼고 서서히 나타나기와 진행 표시는 남긴다 */
 @media (prefers-reduced-motion: reduce) {
-  .hm *, .hm-dialog * { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
-  .hm-btn, .hm-round, .hm-chip, .hm-levels button, .hm-tabs__on { transition: none; }
+  .hm-item, .hm-line, .hm-demo p, .hm-work.is-live .hm-work__list > li { animation: hm-fade 200ms ease both; }
+  .hm-demo__after mark { animation: none; }
+  .hm-bubble mark { animation: none; background-size: 100% 58%; }
+  .hm-work__now::before, .hm-dots i { animation-name: hm-fade; }
+  .hm-btn, .hm-round, .hm-chip, .hm-levels button { transition: background-color 140ms ease; }
+  .hm-btn:active, .hm-round:active, .hm-chip:active, .hm-levels button:active { transform: none; }
+  .hm-tabs__on, .hm-work summary svg, .hm-rules summary svg { transition: none; }
 }
+@keyframes hm-fade { from { opacity: 0.2; } }
 @media (prefers-reduced-transparency: reduce) {
   .hm-top { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

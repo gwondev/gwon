@@ -41,12 +41,13 @@ export const TOOLS = [
     item_value: int("물건값(원)"),
     declared_value: orNull(int("운송장에 적은 물건값(원). 안 적었거나 모르면 null")),
   }),
-  tool("calc_lodging_cancel", "숙소 예약을 소비자 사정으로 취소할 때 돌려받을 금액을 계산한다.", {
+  tool("calc_lodging_cancel", "숙소 예약을 소비자가 취소할 때 돌려받을 금액을 계산한다. 업체가 취소한 경우에는 쓰지 않는다.", {
     total_price: int("결제한 총 숙박요금(원)"),
     checkin_date: str(`숙박 예정일 ${DATE}`),
     cancel_date: str(`취소를 알리는 날 ${DATE}`),
     season: pick(["peak", "off"], "성수기 peak, 비수기 off. 약관에 기간이 없으면 7/15~8/24, 12/20~2/20 이 성수기"),
     day_type: pick(["weekday", "weekend"], "금·토 숙박과 공휴일 전날 숙박이면 weekend"),
+    waiver: pick(["none", "within_24h", "disaster"], "예약한 지 24시간이 안 됐고 아직 숙박일 0시 전이면 within_24h, 천재지변으로 이용할 수 없으면 disaster, 둘 다 아니면 none. 언제 예약했는지 모르면 먼저 묻는다"),
   }),
   tool("calc_defect_stage", "정상 사용 중 고장 난 물건에 대해 지금 요구할 수 있는 것(환급·교환·무상수리)을 판단한다.", {
     purchase_date: str(`산 날 ${DATE}`),
