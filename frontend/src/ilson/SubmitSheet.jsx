@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Icon from "../halmal/Icon";
 import Sheet from "../halmal/Sheet";
-import { GENERAL_KIT, KITS } from "./catalog";
+import { GENERAL_KIT, KITS, OWN_KIT } from "./catalog";
 import { josa } from "./josa";
 import { bundle, download, hwpxBlob, pdfBlob, printViews, safeName } from "./output";
 
@@ -34,7 +34,7 @@ function Deadline({ deadline }) {
 export default function SubmitSheet({ ws, state, finish, onFill, onToast, onClose }) {
   const [busy, setBusy] = useState("");
   const { docs } = state;
-  const kits = [...new Set(docs.filter((d) => d.kind === "form").map((d) => d.kit))].map((k) => KITS[k] || GENERAL_KIT);
+  const kits = [...new Set(docs.filter((d) => d.kind === "form").map((d) => KITS[d.kit] || (d.law ? GENERAL_KIT : OWN_KIT)))];
   const views = docs.map((d) => ws.view(d.id));
   const items = docs.map((d, i) => ({ title: d.title, view: views[i] }));
   const name = safeName(docs[0].title);
