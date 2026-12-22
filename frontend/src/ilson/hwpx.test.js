@@ -62,6 +62,13 @@ test("날짜는 단위에 붙이고 사이를 띄운다", () => {
   }
 });
 
+test("체크 칸은 옆에 인쇄된 낱말로 부른다", () => {
+  const names = (tpl) => tpl.slots.filter((s) => s.kind === "check").map((s) => s.label);
+  const disaster = names(openTemplate(read("disaster")));
+  for (const name of ["KT", "SKT", "LGU+", "기타", "예", "아니오", "소유자(실거주)"]) assert.ok(disaster.includes(name), name);
+  assert.deepEqual(disaster.filter((x) => /^통신사명/.test(x)), []);
+});
+
 test("줄 끝의 이름표는 그 뒤에 적는다", () => {
   const tpl = openTemplate(read("baesang9"));
   const line = tpl.slots.find((s) => /청구인\(소유자\) +주소$/.test(tpl.paras[s.para].text));

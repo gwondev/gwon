@@ -97,6 +97,8 @@ const PRIVATE_RE = /주민\s*(?:등록)?\s*번호|외국인\s*등록\s*번호|�
 export const widthOf = (s) => [...s].reduce((n, c) => n + (/[\u1100-\u11ff\u2e80-\ua4cf\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6√■①-⑳㎡℃]/.test(c) ? 2 : 1), 0);
 
 const UNIT_RE = /^(?:명|년|월|일|시|군|구|면|읍|동|리|번지|원|만원|㎡|평|개|대|건|호|세|부|회|차|에게|[-~.)]|\()/;
+/** "  원인"처럼 들여 쓴 낱말은 단위가 아니다. */
+const UNIT_ALONE = /^(?:[^가-힣]|(?:번지|만원|에게|[가-힣])(?:간|도|분|정|이|에|에게|부터|까지)?(?![가-힣]))/;
 const LABEL_AHEAD = /^[가-힣A-Za-z()ㆍ· \u3000]{1,16}[:：]/;
 /** 줄 끝에 홀로 있는 이름표. 앞의 빈칸은 줄을 맞춘 것이고, 적는 자리는 이 뒤다. */
 const LAST_LABEL = /(?:^|\s)(?:주\s*소|성\s*명|이\s*름|전화(?:\s*번호)?|연락처|생년월일)$/;
@@ -109,7 +111,8 @@ function isDecorative(text, from, to) {
   const prev = before.trimEnd().slice(-1);
   if (/^(?:귀하|귀중|※|\*|▶|→|➔|\[\s*\]|□)/.test(after)) return true;
   if (LAST_LABEL.test(after.trimEnd()) && !/\s/.test(after.trimEnd())) return true;
-  if (!before.trim()) return !UNIT_RE.test(after) || /^\(\s*\)/.test(after);
+  if (!before.trim() && /^(?:\([^)]*(?:다|요|시오|작성)\.?\)|-\s*[가-힣]|[가-힣]\.\s)/.test(after)) return true; // 들여 쓴 안내문
+  if (!before.trim()) return !(UNIT_RE.test(after) && UNIT_ALONE.test(after)) || /^\(\s*\)/.test(after);
   if (/※[^:：]*$/.test(before)) return true; // 안내문 줄을 맞춘 빈칸
   if (/^\([\s\u3000]+\)/.test(after)) return true; // 바로 뒤 괄호가 적는 자리다
   const lone = LONE.exec(before);
@@ -324,12 +327,16 @@ export function openTemplate(bytes) {
   const number = (para, rowLabel, group = rowLabel) => {
     let at = 0;
     let last = null;
+    const boxes = para.slots.filter((s) => s.kind === "check");
+    const lead = boxes.length ? para.text.slice(0, boxes[0].from).trim() : "";
+    const boxFirst = !lead || /[:：]$/.test(lead); // "[ ]농업인 [ ]농업법인"은 이름이 뒤에, "예[ ], 아니오[ ]"는 앞에 있다
     for (const s of para.slots) {
       s.id = slots.length + 1;
       const own = para.text.slice(at, s.from).replace(/\s+/g, " ").replace(/^[\s,)]+/, "").trim();
       const linked = last && last.kind === "gap" && /^[-~.]$/.test(own); // "번호: ___ - ___" 는 한 이름표의 칸들이다
       const after = para.text.slice(s.to).trim().split(/\s{2,}|\[/)[0];
-      s.label = (linked ? last.label : own.replace(/[:：(]+$/, "").trim() || rowLabel || after).replace(/\s+/g, " ").slice(-40);
+      const beside = s.kind === "check" && boxFirst ? para.text.slice(s.to, para.slots.find((x) => x.from >= s.to && x !== s)?.from).trim().split(/\s{2,}|\n/)[0].replace(/[\s,:：(]+$/, "").slice(0, 40) : "";
+      s.label = (beside ? beside : linked ? last.label : own.replace(/[:：(]+$/, "").trim() || rowLabel || after).replace(/\s+/g, " ").slice(-40);
       s.unit = s.kind !== "check" && /^[가-힣㎡]/.test(after) && UNIT_RE.test(after) ? after.split(/[\s(,]/)[0].slice(0, 4) : "";
       s.private = s.kind !== "check" && (linked ? last.private : PRIVATE_RE.test(own || rowLabel));
       s.name = nameOf(s.label || para.heading || "", group || rowLabel, s.unit);

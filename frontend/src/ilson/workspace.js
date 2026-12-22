@@ -25,6 +25,7 @@ export function createWorkspace({ engine, fetchBytes }) {
   const listeners = new Set();
   let notes = []; // 다음 말에 함께 전할, 사람이 직접 한 일
   let marked = false; // 이번 부탁에서 되돌릴 지점을 남겼는지
+  let turn = 0; // 사용자가 말할 때마다 1씩 는다
   let queue = Promise.resolve();
 
   /** 고치는 일은 한 번에 하나씩 한다. 겹치면 앞의 것이 덮여 사라진다. */
@@ -103,21 +104,21 @@ export function createWorkspace({ engine, fetchBytes }) {
 
   // ── 서식 ──────────────────────────────────────────────────────────
 
-  async function addForms(list, kitId) {
+  async function addForms(list, kitId, sameTurn = false) {
     const added = [];
     for (const f of list) {
       const source = await engine.convert(f.bytes || (await fetchBytes(f.url)));
       added.push({ kind: "form", formId: f.id, title: f.title, law: f.law || "", kit: kitId, source, tpl: openTemplate(source), values: {} });
     }
-    // 아무것도 적지 않고 새 서식을 열면 앞의 빈 서식은 치운다.
-    const kept = state.docs.filter((d) => d.kind === "attachment" || Object.keys(d.values).length);
+    // 아무것도 적지 않고 새 서식을 열면 앞의 빈 서식은 치운다. AI 가 한 번에 여러 서식을 열 때는 모두 둔다.
+    const kept = state.docs.filter((d) => d.kind === "attachment" || Object.keys(d.values).length || (sameTurn && d.turn === turn));
     state = { ...state, docs: kept };
     const docs = [...kept];
     for (const d of added) {
       const n = docs.filter((x) => x.kind === "form").length;
       let id = n + 1;
       while (docs.some((x) => x.id === `서식${id}`)) id += 1;
-      docs.push({ ...d, id: `서식${id}` });
+      docs.push({ ...d, id: `서식${id}`, turn });
     }
     await commit(docs, { active: docs[kept.length].id, undoable: false });
     for (const d of docs) if (d.kind === "form" && !d.pageCount) d.pageCount = views.get(d.id).pages.length;
@@ -165,7 +166,7 @@ export function createWorkspace({ engine, fetchBytes }) {
     async open_form({ form_id: id, form }) {
       const kit = KITS[id];
       const open = state.docs.filter((d) => d.kind === "form" && (kit ? d.kit === id : d.formId === id));
-      const docs = open.length ? open : await addForms(kit ? kit.forms : [{ id, title: form.title, url: form.url, law: `${form.law} ${form.number}`.trim() }], kit ? id : null);
+      const docs = open.length ? open : await addForms(kit ? kit.forms : [{ id, title: form.title, url: form.url, law: `${form.law} ${form.number}`.trim() }], kit ? id : null, true);
       set({ active: docs[0].id });
       return { text: `${docs.map(formText).join("\n\n")}\n\n## 작성 안내\n${(kit || GENERAL_KIT).guide}` };
     },
@@ -253,7 +254,10 @@ export function createWorkspace({ engine, fetchBytes }) {
     },
 
     /** 여기부터 다음 표시까지의 변경은 되돌리기 한 번에 함께 되돌아간다. */
-    startTurn: () => (marked = false),
+    startTurn() {
+      marked = false;
+      turn += 1;
+    },
 
     /** 입력이 만들어지는 동안 먼저 도착한 칸을 보여 준다. */
     preview: ({ doc: id, values }) => inOrder(async () => {

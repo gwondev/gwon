@@ -30,6 +30,19 @@ test("좁은 칸에서 줄이 나뉘면 몇 자까지 들어가는지 알려 준
   assert.doesNotMatch(wide.text, /나뉘었습니다/);
 });
 
+test("한 번에 여러 서식을 열면 모두 남고, 다음 차례에는 빈 서식을 치운다", async () => {
+  const ws = make();
+  const ids = () => ws.get().docs.map((d) => d.id);
+  const form = (name) => ({ form_id: name, form: { id: name, title: name, url: `/ilson/forms/${name}.hwpx`, law: "", number: "" } });
+  ws.startTurn();
+  await ws.run("open_form", form("wildlife"));
+  await ws.run("open_form", form("foreign"));
+  assert.deepEqual(ids(), ["서식1", "서식2"]);
+  ws.startTurn();
+  await ws.run("open_form", form("baesang"));
+  assert.deepEqual(ids(), ["서식1"]);
+});
+
 test("서식을 열고, 채우고, 고치고, 되돌린다", async () => {
   const ws = make();
   const opened = await ws.run("open_form", { form_id: "disaster" });
@@ -109,6 +122,7 @@ test("서식이 둘인 서류, 저장과 이어 하기", async () => {
   assert.equal(value(other, "서식1", place), "하동읍 중앙로");
   assert.match(other.summary(), /발생장소 :⟦\d+=하동읍 중앙로⟧/);
   // 빈 서식을 두고 다른 서식을 열면 빈 것은 사라진다.
+  other.startTurn();
   await other.run("open_form", { form_id: "wildlife" });
   assert.deepEqual(other.get().docs.map((d) => d.title), ["배상신청서", "야생동물 피해보상 신청서"]);
 });
