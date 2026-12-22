@@ -102,6 +102,10 @@ const UNIT_ALONE = /^(?:[^가-힣]|(?:번지|만원|에게|[가-힣])(?:간|도|
 const LABEL_AHEAD = /^[가-힣A-Za-z()ㆍ· \u3000]{1,16}[:：]/;
 /** 줄 끝에 홀로 있는 이름표. 앞의 빈칸은 줄을 맞춘 것이고, 적는 자리는 이 뒤다. */
 const LAST_LABEL = /(?:^|\s)(?:주\s*소|성\s*명|이\s*름|전화(?:\s*번호)?|연락처|생년월일)$/;
+/** "①성명(명칭)"처럼 번호가 붙은 짧은 이름표. 문장이나 "신청서 1부" 같은 목록은 아니다. */
+const NUMBERED = /^[①-⑳]\s*(?!.*(?:\d|부$|서류$|경우$|증명$|정보$|사유$|신청$|다$|[.,]))[가-힣()ㆍ·/ ]{2,18}$/;
+/** 칸이 높고 가운데 맞춤이라도 이름표 옆에 적는 것이 분명한 말. */
+const BESIDE = /^(?:[①-⑳]\s*)?(?:성\s*명|주\s*소|이\s*름|상\s*호|명\s*칭|직\s*업|소재지|생년월일|전화|휴대|연락처|(?:주민|사업자|법인)\s*등록\s*번호)/;
 const LONE = /(?:^|[\s\u3000)])([가-힣])$/;
 
 /** 글자 사이를 벌리려고 넣은 빈칸(성  명), 들여쓰기, 기호 앞 여백은 적는 자리가 아니다. */
@@ -150,7 +154,7 @@ function findSlots(para, cell) {
     if (inCell && cell.writable) add("end", 0, text.length);
   } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && NUMBER_ONLY.test(tail))) {
     add("end", tail.length, text.length);
-  } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(①-⑳※*]|^\d+\./.test(tail.trim())) {
+  } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(※*]|^\d+\./.test(tail.trim()) && (!/^[①-⑳]/.test(tail.trim()) || NUMBERED.test(tail.trim()))) {
     slots.push({ kind: cell.after, from: text.length, to: text.length });
   }
   return slots.sort((x, y) => x.from - y.from);
@@ -265,7 +269,11 @@ export function openTemplate(bytes) {
         // 이름표만 있는 칸: 두 줄이 들어가면 아랫줄에, 한 줄뿐이면 이름표 옆에 적는다.
         const width = Number(attr(kid(tc, "hp:cellSz"), "width")) || 0;
         const labelOnly = texts.length <= 2 && !centered.has(attr(list[0], "paraPrIDRef"));
-        const after = !labelOnly ? null : height >= 2400 ? attr(sub, "vertAlign") === "TOP" && "below" : width > 9000 && widthOf(texts[0].text) * 600 < width * 0.7 && "after";
+        const wide = width > 9000 && widthOf(texts[0].text) * 600 < width * 0.7 && "after";
+        const top = attr(sub, "vertAlign") === "TOP";
+        const after = !labelOnly ? null : height < 2400 ? wide : top ? "below" : BESIDE.test(texts[0].text.trim()) && wide;
+        // "②주민등록번호 / (외국인등록번호)": 둘째 줄이 풀이면 첫 줄 옆에 적는다.
+        if (after === "after" && texts.length === 2 && BESIDE.test(texts[0].text.trim()) && /^\((?!.*(?:서명|\s{2})).*\)$/.test(texts[1].text.trim())) texts[0].isLast = true;
         const office = dark.has(fill) || (written.length > 0 && OFFICE_LABEL.test(written[0].text.trim()));
         for (const para of texts) {
           // 빈 문단은 칸 전체가 비었으면 첫 줄만, 이름표 한 줄 아래면 그 줄을 적는 자리로 본다.

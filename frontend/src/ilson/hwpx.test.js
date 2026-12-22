@@ -125,3 +125,18 @@ test("붙임 문서에 표와 사진을 넣는다", () => {
   assert.ok(xml.includes("경위서 &lt;1&gt;"));
   openTemplate(bytes);
 });
+
+test("번호가 붙은 이름표 옆도 적는 자리로 본다", () => {
+  const tpl = openTemplate(buildAttachment({ title: "신청서", blocks: [{ type: "table", rows: [["신청인", "①성명(명칭)"], ["", "②주민등록번호"], ["첨부", "① 신청서 1부"], ["안내", "② 사업장 변경신청 사유"]] }] }, {}));
+  const at = (text) => tpl.paras.find((p) => p.text === text).slots;
+  assert.equal(at("①성명(명칭)")[0].kind, "after");
+  assert.equal(at("②주민등록번호")[0].private, true);
+  assert.equal(at("① 신청서 1부").length, 0);
+  assert.equal(at("② 사업장 변경신청 사유").length, 0);
+});
+
+test("붙임 문서는 사진 뒤에 빈 줄을 남기지 않는다", () => {
+  const photo = { bytes: new Uint8Array([1]), width: 800, height: 600 };
+  const xml = section(buildAttachment({ title: "사진대지", blocks: [{ type: "photo", photo: "1", caption: "앞" }, { type: "photo", photo: "1", caption: "뒤" }] }, { 1: photo }));
+  assert.match(xml, /<\/hp:tbl><hp:t><\/hp:t><\/hp:run><\/hp:p><\/hs:sec>$/);
+});

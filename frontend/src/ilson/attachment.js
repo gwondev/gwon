@@ -86,7 +86,7 @@ function dataTable(id, block) {
 
 function picture(id, name, photo) {
   const maxW = BODY - 1400;
-  const maxH = 27500; // 한 쪽에 두 장씩
+  const maxH = 25500; // 설명이 두 줄이어도 한 쪽에 두 장씩 들어간다
   const scale = Math.min(maxW / photo.width, maxH / photo.height);
   const w = Math.round(photo.width * scale);
   const h = Math.round(photo.height * scale);
@@ -99,7 +99,7 @@ function picture(id, name, photo) {
 
 function photoTable(id, block, image) {
   const pic = picture(id + 500, image.name, image.photo);
-  const captionHeight = 2200;
+  const captionHeight = 700 + Math.max(1, Math.ceil((widthOf(block.caption || "") * 520) / (BODY - 1100))) * 1500;
   return table(id, [
     { height: pic.height + 800, cells: cell({ content: para("center", run("cell", `${pic.xml}<hp:t></hp:t>`)), col: 0, row: 0, width: BODY, height: pic.height + 800 }) },
     { height: captionHeight, cells: cell({ content: line("center", "cell", block.caption || ""), col: 0, row: 1, width: BODY, height: captionHeight, fill: 3 }) },
@@ -126,6 +126,9 @@ export function buildAttachment(doc, photos) {
       body.push(photoTable(id, b, image), line("left", "small", ""));
     }
   }
+  // 끝에 남은 빈 줄이 빈 쪽을 만들지 않게 한다.
+  const gap = line("left", "small", "");
+  while (body.at(-1) === gap) body.pop();
   const title = para("title", run("title", `${SECTION_PROPS}<hp:t>${textXml(doc.title)}</hp:t>`));
   const item = (key, href, type, extra = "") => `<opf:item id="${key}" href="${href}" media-type="${type}"${extra}/>`;
   const files = {
