@@ -155,8 +155,8 @@ function findSlots(para, cell) {
   if (/^(?:년\s|\s?\((?:서명|인\)))/.test(text)) slots.push({ kind: "lead", from: 0, to: 0 });
   if (!tail) {
     if (inCell && cell.writable) add("end", 0, text.length);
-  } else if (inCell && para.isLast && !slots.length && /\n\s*$/.test(text)) {
-    add("below", tail.length, text.length); // 안내 문구 아래에 비워 둔 줄
+  } else if (inCell && para.isLast && !slots.length && (/\n\s*$/.test(text) || /^\(?예\s*[:：)]/.test(text))) {
+    add("below", tail.length, text.length); // 안내 문구 아래에 비워 둔 줄, "예: …"만 적힌 칸
   } else if (/[:：]$/.test(tail) || /\S\s{2,}\S+$/.test(tail) && LAST_LABEL.test(tail) || (inCell && /(?:^|\s)[-~]$/.test(tail)) || (inCell && para.isLast && NUMBER_ONLY.test(tail))) {
     add("end", tail.length, text.length);
   } else if (inCell && cell.after && para.isLast && !slots.length && tail.length <= 40 && /[가-힣A-Za-z①-⑳]/.test(tail) && !/[다요음임]\.?$|[\]>]$|쪽\)$|귀[하중]$|^[(※*]|^\d+\./.test(tail.trim()) && (!/^[①-⑳]/.test(tail.trim()) || NUMBERED.test(tail.trim()))) {

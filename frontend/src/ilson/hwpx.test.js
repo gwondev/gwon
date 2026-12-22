@@ -169,4 +169,6 @@ test("안내 문구 아래에 비워 둔 줄도 적는 자리로 본다", () => 
   assert.equal(tpl.slots.length, 1);
   const filled = openTemplate(fillTemplate(tpl, { 1: "신고를 돕습니다." }).bytes);
   assert.ok(filled.paras.some((p) => p.text === "어떤 문제를 해결하나요?\n신고를 돕습니다."));
+  const hint = openTemplate(buildAttachment({ title: "신청서", blocks: [{ type: "table", rows: [["도구", "예: Claude, Python 등"]] }] }, {}));
+  assert.deepEqual(hint.slots.map((s) => s.kind), ["below"]);
 });
