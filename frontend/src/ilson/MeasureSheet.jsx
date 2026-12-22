@@ -3,7 +3,7 @@ import Icon from "../halmal/Icon";
 import Sheet from "../halmal/Sheet";
 import { postStream } from "../lib/post-stream";
 import { josa } from "./josa";
-import { isRough, measurePhoto, REFERENCES, sizeText } from "./measure";
+import { farthest, isRough, measurePhoto, REFERENCES, sizeText } from "./measure";
 import { fromCanvas, readPhoto, toBase64 } from "./photo";
 
 const CORNERS = ["왼쪽 위", "오른쪽 위", "오른쪽 아래", "왼쪽 아래"];
@@ -166,6 +166,7 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
   const [corners, setCorners] = useState([]);
   const [points, setPoints] = useState([]);
   const [shape, setShape] = useState("length");
+  const [outline, setOutline] = useState([]); // 길이로 바꿨다가 넓이로 돌아올 때 되살릴 둘레
   const [note, setNote] = useState("");
   const [finding, setFinding] = useState(false);
   const picker = useRef(null);
@@ -188,7 +189,7 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
           if (data.reference.length === 4) setCorners(data.reference.map(real));
           if (data.target.length >= (data.shape === "area" ? 3 : 2)) {
             setShape(data.shape);
-            setPoints(data.shape === "area" ? data.target.map(real) : [data.target[0], data.target.at(-1)].map(real));
+            setPoints(data.shape === "area" ? data.target.map(real) : farthest(data.target.map(real)));
           }
           setNote(data.advice || (data.found_reference ? "" : `${josa(REFERENCES[ref].name, "을")} 찾지 못했어요.`));
         },
@@ -208,6 +209,7 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
       const h = ((0.24 * p.width) / p.height) * (short / long);
       setPhoto(p);
       setShape("length");
+      setOutline([]);
       setCorners(box(p.width, p.height, 0.1, 0.72 - h / 2, 0.24, h));
       setPoints([{ x: p.width * 0.3, y: p.height * 0.4 }, { x: p.width * 0.75, y: p.height * 0.4 }]);
       setNote("");
@@ -215,6 +217,15 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
     } catch (err) {
       setNote(err.message);
     }
+  };
+
+  const turnTo = (next) => {
+    if (next === shape) return;
+    setShape(next);
+    if (next === "length") {
+      setOutline(points);
+      if (points.length > 2) setPoints(farthest(points));
+    } else if (outline.length > 2) setPoints(outline);
   };
 
   const change = (set, list) => {
@@ -230,6 +241,9 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
   const result = photo && placed && measurePhoto({ photo, corners, points, reference, shape });
   const shown = result && sizeText(result, shape);
   const rough = result && isRough(result);
+  // 넓이를 잴 때도 서류에는 가장 긴 쪽 길이를 함께 적는 일이 많다.
+  const long = result && shape === "area" && measurePhoto({ photo, corners, points: farthest(points), reference, shape: "length" });
+  const longest = long && !isRough(long) && sizeText(long, "length");
 
   let guide = note;
   if (rough) guide = "오차가 너무 커요. 기준 물건을 더 가까이 두거나 더 큰 것으로 다시 찍어 주세요.";
@@ -241,7 +255,7 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
   const finish = async () => {
     const name = what.trim() || "피해 부분";
     const word = shape === "area" ? "넓이" : "길이";
-    const text = `${name} ${word}: ${shown.main} (오차 ${shown.range}). 옆에 둔 ${josa(REFERENCES[reference].name, "과")} 견줘 사진으로 쟀어요.`;
+    const text = `${name} ${word}: ${shown.main} (오차 ${shown.range})${longest ? `, 가장 긴 쪽 ${longest.main} (오차 ${longest.range})` : ""}. 옆에 둔 ${josa(REFERENCES[reference].name, "과")} 견줘 사진으로 쟀어요.`;
     const marked = await drawEvidence(photo, corners, points, shape, shown.main, reference);
     onDone(text, { ...marked, note: [`${name} ${word} ${shown.main}, ${josa(REFERENCES[reference].name, "과")} 견줘 잰 표시가 있는 사진`, photo.note].filter(Boolean).join(", ") });
   };
@@ -284,11 +298,11 @@ export default function MeasureSheet({ target, ready, token, onDone, onClose }) 
           <footer className="il-measure">
             <div className="il-measure__row">
               <output className={rough ? "is-rough" : ""}>
-                {finding ? "재 볼 곳을 찾고 있어요…" : shown ? <><strong>{shown.main}</strong> 오차 {shown.range}</> : placed && (shape === "length" || points.length > 2) ? "점이 겹쳤어요. 모서리에 하나씩 놓아 주세요." : "점을 맞추면 크기가 나와요"}
+                {finding ? "재 볼 곳을 찾고 있어요…" : shown ? <><strong>{shown.main}</strong> 오차 {shown.range}{longest && <small>가장 긴 쪽 {longest.main}</small>}</> : placed && (shape === "length" || points.length > 2) ? "점이 겹쳤어요. 모서리에 하나씩 놓아 주세요." : "점을 맞추면 크기가 나와요"}
               </output>
               <div className="il-seg" role="group" aria-label="무엇을 잴지">
-                <button type="button" aria-pressed={shape === "length"} onClick={() => { setShape("length"); setPoints(points.length > 1 ? [points[0], points.at(-1)] : points); }}>길이</button>
-                <button type="button" aria-pressed={shape === "area"} onClick={() => setShape("area")}>넓이</button>
+                <button type="button" aria-pressed={shape === "length"} onClick={() => turnTo("length")}>길이</button>
+                <button type="button" aria-pressed={shape === "area"} onClick={() => turnTo("area")}>넓이</button>
               </div>
             </div>
             <p aria-live="polite">{finding ? "" : guide.trim()}</p>

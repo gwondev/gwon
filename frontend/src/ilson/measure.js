@@ -109,6 +109,17 @@ export const polygonArea = (pts) =>
 
 const pathLength = (pts) => pts.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - pts[i].x, p.y - pts[i].y), 0);
 
+/** 가장 멀리 떨어진 두 점. 둘레를 따라 찍은 점에서 가장 긴 쪽을 잴 때 쓴다. 왼쪽 점이 먼저 온다. */
+export function farthest(pts) {
+  let best = pts.slice(0, 2);
+  let far = -1;
+  pts.forEach((a, i) => pts.slice(i + 1).forEach((b) => {
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d > far) [far, best] = [d, a.x <= b.x ? [a, b] : [b, a]];
+  }));
+  return best;
+}
+
 export function isConvexQuad(q) {
   const turn = q.map((p, i) => {
     const a = q[(i + 1) % 4];

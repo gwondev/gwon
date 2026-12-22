@@ -270,6 +270,7 @@ html.il-on body::after { display: none; }
 .il-measure__row { display: flex; align-items: center; gap: 0.5rem; }
 .il-measure output { flex: 1; color: var(--il-soft); }
 .il-measure output strong { font-size: 1.5rem; letter-spacing: -0.03em; color: var(--il-ink); font-variant-numeric: tabular-nums; margin-right: 0.25rem; }
+.il-measure output small { display: block; font-size: 1rem; }
 .il-measure output.is-rough strong { color: var(--il-stamp); }
 .il-measure > p { min-height: 3.1em; color: var(--il-soft); font-size: 1rem; }
 .il-measure .il-btn { margin-left: auto; }

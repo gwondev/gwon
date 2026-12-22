@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { averageFix, fromPyeong, isConvexQuad, measureLand, measurePhoto, sizeText, toPyeong } from "./measure.js";
+import { averageFix, farthest, fromPyeong, isConvexQuad, measureLand, measurePhoto, sizeText, toPyeong } from "./measure.js";
 
 // 실제 휴대폰 사진을 흉내 낸다: 기울어진 평면 위의 점(cm) → 사진(px)
 const PHOTO = { width: 1568, height: 1176 };
@@ -67,6 +67,15 @@ test("잴 수 없는 점은 거절한다", () => {
   assert.equal(measurePhoto({ ...base, corners: crossed, points: good, shape: "area" }), null);
   assert.equal(measurePhoto({ ...base, corners: good, points: [good[0]], shape: "length" }), null);
   assert.equal(measurePhoto({ ...base, corners: good, points: [good[0], good[0]], shape: "length" }), null);
+});
+
+test("둘레를 찍은 점에서 가장 긴 쪽을 잰다", () => {
+  const tear = [[-80, 118], [-37, 122], [10, 127], [55, 122], [80, 110], [40, 94], [-18, 97], [-60, 105]].map(([x, y]) => ({ x: x + 30, y: y - 110 }));
+  const cam = shoot({ distance: 260, yaw: 0.2 });
+  const [left, right] = farthest(tear.map(cam));
+  assert.deepEqual([left, right], [tear[0], tear[4]].map(cam));
+  near(measure(cam, rect(95, -8, 21, 29.7), tear, { points: [left, right] }).value, 160.2, 3);
+  assert.deepEqual(farthest([]), []);
 });
 
 test("걸으며 찍은 네 모서리로 밭 넓이를 구한다", () => {
